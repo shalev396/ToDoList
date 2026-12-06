@@ -15,6 +15,14 @@ You can also:
 - let AI agents read and build pages through MCP.
   > **Status:** built, not deployed yet. Every stage is deployed from this repo with AWS CDK; see [Deployment](docs/deployment.md).
 
+## On a phone
+
+The calendar opens on **one day's hours**, scrolled to your start hour: ‹ › or a swipe sideways moves a day (mirrored in Hebrew), and **Day | List | Month** switches the view. The month is a grid of colour bars, three a day, and a tap on a day opens its hours. A phone's choice is kept for the visit only, so it never changes the layout saved for wide screens. Forms lay out by their own width rather than the window's, so a side sheet stacks its fields wherever it is narrow.
+
+| Day                                                                                                 | Month                                                                                                   | Editing a to-do                                                                                 |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| <img src="docs/screenshots/mobile/calendar-day.png" width="240" alt="Calendar day view on a phone"> | <img src="docs/screenshots/mobile/calendar-month.png" width="240" alt="Calendar month view on a phone"> | <img src="docs/screenshots/mobile/edit-sheet.png" width="240" alt="Editing a to-do on a phone"> |
+
 ## Architecture
 
 One CloudFormation stack per stage (`dev`, `qa`, `prod`): CloudFront and S3 for the client, API Gateway and **one Lambda function** (`todolist-<stage>-api`, one role, two layers, one log group) for the Express API, Cognito, SES, Route 53, ACM and an optional WAF. Data lives in MongoDB (`DATABASE_URL`). There are no queues, workers or schedules: emails go straight to SES, and a background sync is an asynchronous invoke of the same function. Nothing runs on a timer for now (see [TODO.md](TODO.md)). Details in [Infrastructure](docs/infrastructure.md).
