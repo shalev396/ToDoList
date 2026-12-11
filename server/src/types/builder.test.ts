@@ -81,6 +81,15 @@ describe('block catalog defaults', () => {
     });
   }
 
+  it('calendar viz takes the day, week, month and list views', () => {
+    const parse = (view: string): boolean =>
+      VIZ_SCHEMAS.calendar.safeParse({ kind: 'calendar', view }).success;
+    for (const view of ['day', 'week', 'month', 'list']) {
+      assert.equal(parse(view), true, view);
+    }
+    assert.equal(parse('year'), false);
+  });
+
   it('calendar viz takes a startHour from 0 to 23', () => {
     const parse = (startHour: number): boolean =>
       VIZ_SCHEMAS.calendar.safeParse({ kind: 'calendar', startHour }).success;

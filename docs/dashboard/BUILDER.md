@@ -80,7 +80,7 @@ items|containers   where (AND/OR), dateRange,       groupBy ≤3, aggregate     
 |---|---|---|---|
 | `clock` | 24h ring of today's events with a **now-needle**, plus "now / next". `viz.showTomorrow: true` (default off) also reads tomorrow and draws a second, smaller ring (no needle) with its colour key and items: beside today's when the block is wide, below it when narrow; only a `dateRange: today` is widened | `source: items`, `kind in [event, block, travel]`, `dateRange: today` | `calendars: from integration`, refreshes every 60 s |
 | `chart` | donut, bar, line or number | `groupBy` + `aggregate` | **Donut by `source.provider`** with a total count and area chips |
-| `calendar` | FullCalendar week/month/list | items with `startAt` or `dueAt` | **`view: "week"`** (`timeGridWeek`), with Month as a toggle saved per block |
+| `calendar` | FullCalendar day/week/month/list | items with `startAt` or `dueAt` | **`view: "week"`** (`timeGridWeek`), with Day and Month as toggles saved per block |
 | `deadlines` | due-soon list, soonest first | `dueAt` not null, `status` open | `dateRange: next_14d`, overdue items on top |
 | `kanban` | columns by status or any group field | `groupBy: [status]` | drag only for `local` items; mirrored items show "Open in <provider>" |
 | `table` | TanStack table | any | columns come from `props` schema (dynamic) |

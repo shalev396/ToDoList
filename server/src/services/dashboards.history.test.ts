@@ -101,7 +101,7 @@ function vizPatch(random: () => number, block: Block): Record<string, unknown> |
   switch (block.type) {
     case 'calendar':
       return pick(random, [
-        { view: pick(random, ['week', 'month', 'list']) },
+        { view: pick(random, ['day', 'week', 'month', 'list']) },
         { view: null },
         { allowMonth: null },
         { allowMonth: true },
@@ -214,7 +214,7 @@ function randomOp(random: () => number, draft: DashboardDraft): Op {
       return {
         op: 'set_view',
         blockId: calendar.id,
-        view: pick(random, ['week', 'month', 'list']),
+        view: pick(random, ['day', 'week', 'month', 'list']),
       };
     }
   }

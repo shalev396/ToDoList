@@ -84,7 +84,7 @@ function SheetContent({
         <SheetPrimitive.Close
           data-slot="sheet-close-button"
           className={cn(
-            'absolute top-3 end-3 flex size-9 min-h-11 min-w-11 items-center pointer-coarse:top-0.5 pointer-coarse:end-1 pointer-fine:min-h-0 pointer-fine:min-w-0 justify-center rounded-sm text-muted-foreground transition-colors hover:bg-sunken hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+            'absolute top-3 end-3 flex size-9 min-h-11 min-w-11 items-center pointer-coarse:top-0.5 pointer-coarse:end-1 pointer-fine:min-h-0 pointer-fine:min-w-0 justify-center z-10 rounded-full bg-popover/90 text-muted-foreground shadow-xs backdrop-blur-sm transition-colors hover:bg-sunken hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
             side !== 'bottom' &&
               'top-[calc(0.75rem+var(--safe-top))] pointer-coarse:top-[calc(0.125rem+var(--safe-top))]',
           )}

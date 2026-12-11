@@ -79,7 +79,7 @@ export const dataBlocks = {
     total: 'סה״כ',
     legend: 'סינון לפי פלח',
     legendMore: '+{{count}} נוספים',
-    legendMoreLabel: 'הצגת {{count}} פלחים נוספים',
+    legendMoreLabel: 'פלחים: {{more}}',
     segment: '{{name}}: {{count}}',
     filterBy: 'הצגת {{name}} בלבד',
     clear: 'ניקוי הסינון',

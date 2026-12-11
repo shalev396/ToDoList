@@ -19,6 +19,7 @@ import { dateLocale } from '@/components/items/format';
 import { sourceNameKey } from '@/components/items/sources';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { phraseAround } from '@/lib/phraseAround';
 import { cn } from '@/lib/utils';
 import { BlockFrame } from '../BlockFrame';
 import { blockTitle } from '../chrome';
@@ -254,6 +255,12 @@ export default function ChartBlock({ dashboard, block }: BlockComponentProps) {
     );
   })();
 
+  // The chips are named by their visible text (no aria-label), with words around it for screen
+  // readers only: a chip "ClickUp 9" is "Show only ClickUp 9", and "+3 more" is "+3 more segments".
+  const [before, after] = phraseAround((slot) => t('dataBlocks.chart.filterBy', { name: slot }));
+  const [legendMoreBefore, legendMoreAfter] = phraseAround((slot) =>
+    t('dataBlocks.chart.legendMoreLabel', { more: slot }),
+  );
   const renderChip = (segment: (typeof segments)[number], index: number, row = false) => {
     const name = data[index]?.name ?? segment.key;
     const pressed = emitName !== null && vars[emitName] === segment.key;
@@ -261,7 +268,6 @@ export default function ChartBlock({ dashboard, block }: BlockComponentProps) {
       <button
         type="button"
         aria-pressed={emitName === null ? undefined : pressed}
-        aria-label={t('dataBlocks.chart.filterBy', { name })}
         onClick={() => {
           choose(segment, name);
         }}
@@ -276,9 +282,11 @@ export default function ChartBlock({ dashboard, block }: BlockComponentProps) {
           className="size-2 shrink-0 rounded-full"
           style={{ background: segmentColor(segment, index, topicFamily) }}
         />
+        {before ? <span className="sr-only">{before}</span> : null}
         <span className={cn('truncate', row ? 'min-w-0 flex-1 text-start' : 'max-w-28')}>
           {name}
         </span>
+        {after ? <span className="sr-only">{after}</span> : null}
         <span className="tabular-nums text-muted-foreground">{format.format(segment.value)}</span>
       </button>
     );
@@ -316,15 +324,16 @@ export default function ChartBlock({ dashboard, block }: BlockComponentProps) {
             {segments.length > LEGEND_VISIBLE ? (
               <li>
                 <Popover>
-                  <PopoverTrigger
-                    className="inline-flex min-h-8 items-center rounded-full border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-sunken hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11"
-                    aria-label={t('dataBlocks.chart.legendMoreLabel', {
-                      count: segments.length - LEGEND_VISIBLE,
-                    })}
-                  >
+                  <PopoverTrigger className="inline-flex min-h-8 items-center rounded-full border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-sunken hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-11">
+                    {legendMoreBefore ? <span className="sr-only">{legendMoreBefore}</span> : null}
                     {t('dataBlocks.chart.legendMore', { count: segments.length - LEGEND_VISIBLE })}
+                    {legendMoreAfter ? <span className="sr-only">{legendMoreAfter}</span> : null}
                   </PopoverTrigger>
-                  <PopoverContent align="start" className="w-64 p-1">
+                  <PopoverContent
+                    align="start"
+                    className="w-64 p-1"
+                    aria-label={t('dataBlocks.chart.legend')}
+                  >
                     <ScrollArea className="max-h-64" viewportClassName="max-h-[inherit]">
                       <ul aria-label={t('dataBlocks.chart.legend')} className="m-0 list-none p-0">
                         {segments.map((segment, index) => (

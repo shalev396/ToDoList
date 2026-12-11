@@ -45,7 +45,7 @@ export const travel = {
     saving: 'Saving…',
     cancel: 'Cancel',
     makeHome: 'Make Home',
-    makeHomeLabel: 'Make {{name}} your Home',
+    makeHomeLabel: '{{makeHome}}: {{name}}',
     remove: 'Remove',
     removeLabel: 'Remove {{name}}',
     removeTitle: 'Remove {{name}}?',

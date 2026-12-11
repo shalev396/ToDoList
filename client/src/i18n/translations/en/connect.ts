@@ -9,7 +9,7 @@ export const connect = {
   copied: 'Copied.',
   copyFailed: 'Couldn’t copy. Select the text and copy it yourself.',
   copy: 'Copy',
-  copyLabel: 'Copy {{label}}',
+  copyLabel: '{{copy}} {{label}}',
   cancel: 'Cancel',
   done: 'Done',
   status: {
