@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type TouchEvent as ReactTouchEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -82,7 +90,9 @@ import { AreaChooser } from './AreaChooser';
 import { readStartHour, slotTime, startScrollTop } from './startHour';
 import { useSaveCalendarViz } from './useSaveCalendarViz';
 
-type View = 'week' | 'month';
+type View = 'day' | 'week' | 'month';
+/** What a phone offers: a day's hours, the week as a list, or the month as colour bars. */
+type PhoneView = 'day' | 'list' | 'month';
 
 // The interaction plugin makes the week grid selectable (a drag across free time); events stay
 // put (`editable` is off).
@@ -126,13 +136,26 @@ function blockSpanAllowed(span: DateSpanApi): boolean {
   return !span.allDay && span.end.getTime() - span.start.getTime() <= LONGEST_DRAG_MS;
 }
 
-/** FullCalendar's view for the choice: lists on a phone (a grid is too narrow to read). */
+/**
+ * FullCalendar's view for the choice. A phone has no room for seven columns of hours: its week is
+ * one day's hours (or the week as a list), and its month a grid of colour bars, a tap on a day
+ * opening that day.
+ */
 function fcView(view: View, phone: boolean, asList: boolean): string {
   if (view === 'month') {
-    return phone ? 'listMonth' : 'dayGridMonth';
+    return 'dayGridMonth';
   }
-  return phone || asList ? 'listWeek' : 'timeGridWeek';
+  if (view === 'day') {
+    return 'timeGridDay';
+  }
+  return asList ? 'listWeek' : phone ? 'timeGridDay' : 'timeGridWeek';
 }
+
+/** The week grid or the day grid: the views with hours (areas as bands, drags make blocks). */
+const isTimeGrid = (viewName: string): boolean => viewName.startsWith('timeGrid');
+
+/** A finger's sideways move at least this long, and mostly sideways, turns the page. */
+const SWIPE_PX = 56;
 
 /** Noon of `date`'s local day, so adding days never lands on the wrong side of midnight. */
 function noonOf(date: Date, timeZone: string): Date {
@@ -142,9 +165,11 @@ function noonOf(date: Date, timeZone: string): Date {
 
 function shift(anchor: Date, view: View, direction: -1 | 1, timeZone: string): Date {
   const p = zonedParts(anchor, timeZone);
-  return view === 'month'
-    ? zonedTime(p.year, p.month + direction, 1, 12, 0, timeZone)
-    : zonedTime(p.year, p.month, p.day + direction * 7, 12, 0, timeZone);
+  if (view === 'month') {
+    return zonedTime(p.year, p.month + direction, 1, 12, 0, timeZone);
+  }
+  const days = view === 'day' ? 1 : 7;
+  return zonedTime(p.year, p.month, p.day + direction * days, 12, 0, timeZone);
 }
 
 function isTimeRow(row: QueryRow): row is ItemQueryRow {
@@ -154,7 +179,7 @@ function isTimeRow(row: QueryRow): row is ItemQueryRow {
 function readView(viz: Record<string, unknown>): { view: View; list: boolean; month: boolean } {
   const view = viz['view'];
   return {
-    view: view === 'month' ? 'month' : 'week',
+    view: view === 'month' ? 'month' : view === 'day' ? 'day' : 'week',
     list: view === 'list',
     month: viz['allowMonth'] !== false,
   };
@@ -189,10 +214,23 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
 
   const options = readView(block.viz);
   const [view, setView] = useState<View>(options.view);
+  // A phone's choice is for the visit only: the block's saved view is the wide screens'.
+  const [phoneView, setPhoneView] = useState<PhoneView>(() =>
+    options.view === 'month' && options.month ? 'month' : options.list ? 'list' : 'day',
+  );
+  const shownView: View = phone
+    ? phoneView === 'month'
+      ? 'month'
+      : phoneView === 'list'
+        ? 'week'
+        : 'day'
+    : view;
+  const asList = phone ? phoneView === 'list' : options.list;
   const [anchor, setAnchor] = useState(() => noonOf(new Date(), timeZone));
   const range = useMemo(
-    () => visibleRange(view, anchor, timeZone, weekStart),
-    [view, anchor, timeZone, weekStart],
+    // A day's grid loads its whole week: the next day is usually already there.
+    () => visibleRange(shownView === 'month' ? 'month' : 'week', anchor, timeZone, weekStart),
+    [shownView, anchor, timeZone, weekStart],
   );
   const rangeVar = useMemo(
     () => ({ from: range.from.toISOString(), to: range.to.toISOString() }),
@@ -236,10 +274,12 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
       }),
     };
   }, [visible, visibleRows, hiddenRows, range, timeZone, colourOf, t, now]);
-  const viewName = fcView(view, phone, options.list);
+  const viewName = fcView(shownView, phone, asList);
+  // A phone's month has room for a bar per event, not a name.
+  const monthBars = phone && viewName === 'dayGridMonth';
   // FullCalendar draws no background events in the month grid or a list: there an area is a
   // plain event, in the area's style, that opens its sheet.
-  const areasAsEvents = viewName !== 'timeGridWeek';
+  const areasAsEvents = !isTimeGrid(viewName);
   const events = useMemo(() => {
     // A chip shorter than a line is drawn a line tall only over free time; one that can't be
     // keeps its height, its icon only, and a hit area into the free time around it (chipLayout.ts).
@@ -287,7 +327,7 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
   // rendered row. Only the week grid has hours to scroll to (month and lists skip it).
   const scrollToStart = useCallback(() => {
     const box = region.current;
-    if (box === null || calendar.current?.getApi().view.type !== 'timeGridWeek') {
+    if (box === null || !isTimeGrid(calendar.current?.getApi().view.type ?? '')) {
       return;
     }
     const slot = box.querySelector(`.fc-timegrid-slot-lane[data-time="${slotTime(startHour)}"]`);
@@ -309,12 +349,67 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
   useEffect(scrollSoon, [scrollSoon]);
 
   const choose = (next: string) => {
-    if ((next !== 'week' && next !== 'month') || next === view) {
+    if ((next !== 'day' && next !== 'week' && next !== 'month') || next === view) {
       return;
     }
     setView(next);
     save({ view: next });
   };
+  const choosePhone = (next: string) => {
+    if (next === 'day' || next === 'list' || next === 'month') {
+      setPhoneView(next);
+    }
+  };
+  /** Opens one day's hours at `date` (a wall-clock date from FullCalendar). */
+  const openDay = (date: Date) => {
+    const wall = wallOf(date);
+    const day = zonedTime(
+      Number(wall.slice(0, 4)),
+      Number(wall.slice(5, 7)),
+      Number(wall.slice(8, 10)),
+      12,
+      0,
+      timeZone,
+    );
+    setAnchor(day);
+    if (phone) {
+      setPhoneView('day');
+    } else {
+      setView('day');
+    }
+  };
+  const turn = (direction: -1 | 1) => {
+    setAnchor((current) => shift(current, shownView, direction, timeZone));
+  };
+  // A swipe sideways on a phone turns the day (or month): toward the start of the line is next.
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const rtl = language === 'he';
+  const swipeHandlers = phone
+    ? {
+        onTouchStart: (event: ReactTouchEvent) => {
+          const touch = event.touches[0];
+          swipe.current =
+            event.touches.length === 1 && touch !== undefined
+              ? { x: touch.clientX, y: touch.clientY }
+              : null;
+        },
+        onTouchEnd: (event: ReactTouchEvent) => {
+          const start = swipe.current;
+          const touch = event.changedTouches[0];
+          swipe.current = null;
+          if (start === null || touch === undefined) {
+            return;
+          }
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy) * 1.5) {
+            return;
+          }
+          // In English a swipe to the left brings the next day in from the right; Hebrew mirrors it.
+          turn(dx < 0 !== rtl ? 1 : -1);
+        },
+      }
+    : {};
   // Everything the grid shows that takes its time, areas included: a drag inside an area takes
   // its page. A cancelled or disabled one is free time.
   const liveAreas = useMemo(() => activeOnly(areas), [areas]);
@@ -322,7 +417,7 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
     () => activeOnly([...areas, ...displayed.map((item) => item.occurrence)]),
     [areas, displayed],
   );
-  const selectable = canWrite && !editing && viewName === 'timeGridWeek';
+  const selectable = canWrite && !editing && isTimeGrid(viewName);
   const [chooser, setChooser] = useState<ChooserState | null>(null);
   const lastTap = useRef({ at: 0, start: '' });
   const closeChooser = useCallback(() => {
@@ -371,6 +466,11 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
    * date click. It does what a mouse click does. A mouse's date click is left to its selection.
    */
   const tapOnGrid = (arg: DateClickArg) => {
+    // A phone's month is an index: a tap on a day opens its hours.
+    if (monthBars) {
+      openDay(arg.date);
+      return;
+    }
     const isTouch = arg.jsEvent.type.startsWith('touch');
     if (!selectable || arg.allDay || !isTouch) {
       return;
@@ -384,12 +484,20 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
 
   const title = useMemo(() => {
     const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone });
-    if (view === 'month') {
+    if (shownView === 'month') {
       return month.format(anchor);
+    }
+    if (shownView === 'day') {
+      return new Intl.DateTimeFormat(locale, {
+        weekday: phone ? 'short' : 'long',
+        day: 'numeric',
+        month: phone ? 'short' : 'long',
+        timeZone,
+      }).format(anchor);
     }
     const last = new Date(range.to.getTime() - 12 * 3600_000);
     return `${shortDate(range.from, locale, timeZone)} – ${shortDate(last, locale, timeZone)}`;
-  }, [view, anchor, range, locale, timeZone]);
+  }, [shownView, phone, anchor, range, locale, timeZone]);
 
   /** The event's time as the workspace's wall clock (FullCalendar reads it as UTC). */
   const wallTime = (date: Date | null) => (date === null ? '' : timeOfDay(date, locale, 'UTC'));
@@ -406,6 +514,10 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
           {wallTime(arg.event.start)}–{wallTime(arg.event.end)}
         </div>
       );
+    }
+    // A phone's month: a bar in the event's colour; its name and time are in its label.
+    if (monthBars) {
+      return <span aria-hidden="true" className="block h-1" data-month-bar="" />;
     }
     const props = arg.event.extendedProps as CalendarEventProps | CalendarAreaProps;
     if ('area' in props && arg.event.display !== 'background') {
@@ -442,7 +554,7 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
     const list = arg.view.type.startsWith('list');
     const plate = props.role === 'travel' && !list;
     const layout =
-      arg.view.type === 'timeGridWeek' && !arg.event.allDay && arg.event.start !== null
+      isTimeGrid(arg.view.type) && !arg.event.allDay && arg.event.start !== null
         ? chipLayout(
             chipMinutes(arg.event.start, arg.event.end, arg.isStart, arg.isEnd),
             props.stretched,
@@ -644,7 +756,7 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
       actions={
         editing ? undefined : (
           <>
-            {view === 'week' && !phone && !options.list ? (
+            {view !== 'month' && !phone && !options.list ? (
               <SelectField
                 aria-label={t('timeBlocks.calendar.startsAt')}
                 value={String(startHour)}
@@ -671,29 +783,46 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
                 <Plus aria-hidden="true" />
               </Button>
             ) : null}
-            {options.month ? (
+            {phone ? (
+              <ToggleGroup
+                type="single"
+                value={phoneView}
+                onValueChange={choosePhone}
+                aria-label={t('timeBlocks.calendar.viewLabel')}
+                data-calendar-phone-views=""
+              >
+                <ToggleGroupItem value="day">{t('timeBlocks.calendar.day')}</ToggleGroupItem>
+                <ToggleGroupItem value="list">{t('timeBlocks.calendar.list')}</ToggleGroupItem>
+                {options.month ? (
+                  <ToggleGroupItem value="month">{t('timeBlocks.calendar.month')}</ToggleGroupItem>
+                ) : null}
+              </ToggleGroup>
+            ) : (
               <ToggleGroup
                 type="single"
                 value={view}
                 onValueChange={choose}
                 aria-label={t('timeBlocks.calendar.viewLabel')}
               >
+                <ToggleGroupItem value="day">{t('timeBlocks.calendar.day')}</ToggleGroupItem>
                 <ToggleGroupItem value="week">{t('timeBlocks.calendar.week')}</ToggleGroupItem>
-                <ToggleGroupItem value="month">{t('timeBlocks.calendar.month')}</ToggleGroupItem>
+                {options.month ? (
+                  <ToggleGroupItem value="month">{t('timeBlocks.calendar.month')}</ToggleGroupItem>
+                ) : null}
               </ToggleGroup>
-            ) : null}
+            )}
           </>
         )
       }
     >
-      <div className="flex h-full min-h-72 flex-col gap-2" data-calendar-view={view}>
+      <div className="flex h-full min-h-72 flex-col gap-2" data-calendar-view={shownView}>
         <div className="flex shrink-0 items-center gap-1">
           <Button
             variant="outline"
             size="icon-sm"
             aria-label={t('timeBlocks.calendar.previous')}
             onClick={() => {
-              setAnchor((current) => shift(current, view, -1, timeZone));
+              turn(-1);
             }}
           >
             <ChevronLeft aria-hidden="true" className="rtl:rotate-180" />
@@ -703,7 +832,7 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
             size="icon-sm"
             aria-label={t('timeBlocks.calendar.next')}
             onClick={() => {
-              setAnchor((current) => shift(current, view, 1, timeZone));
+              turn(1);
             }}
           >
             <ChevronRight aria-hidden="true" className="rtl:rotate-180" />
@@ -736,7 +865,14 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
           tabIndex={0}
           data-start-hour={startHour}
           aria-label={t('timeBlocks.calendar.scrollRegion')}
-          className="todolist-calendar min-h-0 flex-1 overflow-auto focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            'todolist-calendar min-h-0 flex-1 overflow-auto focus-visible:ring-2 focus-visible:ring-ring',
+            // A phone's day of hours scrolls in its own box, so it opens at the start hour (the
+            // page would otherwise show midnight first).
+            phone && isTimeGrid(viewName) && 'max-h-[70svh]',
+          )}
+          data-month-bars={monthBars ? '' : undefined}
+          {...swipeHandlers}
           dir={language === 'he' ? 'rtl' : 'ltr'}
           style={
             {
@@ -771,7 +907,8 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
             defaultTimedEventDuration="00:30:00"
             eventTimeFormat={EVENT_TIME}
             slotLabelFormat={EVENT_TIME}
-            dayMaxEvents
+            // A phone's month shows three bars a day, then "+n".
+            dayMaxEvents={monthBars ? 3 : true}
             // Month's timed events as filled blocks too (not dots): every event shows its colour.
             eventDisplay="block"
             eventInteractive
@@ -784,10 +921,9 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
             events={events}
             eventContent={renderEvent}
             dayHeaderContent={(arg) => {
-              const tags =
-                arg.view.type === 'timeGridWeek'
-                  ? areaTags.get(arg.date.toISOString().slice(0, 10))
-                  : undefined;
+              const tags = isTimeGrid(arg.view.type)
+                ? areaTags.get(arg.date.toISOString().slice(0, 10))
+                : undefined;
               if (tags === undefined) {
                 return arg.text;
               }

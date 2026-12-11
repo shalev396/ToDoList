@@ -393,8 +393,9 @@ export function NewTodoSheet({
                     }}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="flex flex-col gap-1.5">
+                {/* Date and time stay side by side on a phone: both shrink below the native picker's width. */}
+                <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
+                  <div className="flex min-w-0 flex-col gap-1.5">
                     <Label htmlFor={`${ids}-day`}>{t('items.newTodo.due')}</Label>
                     <Input
                       id={`${ids}-day`}
@@ -410,7 +411,7 @@ export function NewTodoSheet({
                       }}
                     />
                   </div>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex min-w-0 flex-col gap-1.5">
                     <Label htmlFor={`${ids}-time`}>{t('items.newTodo.dueTime')}</Label>
                     <Input
                       id={`${ids}-time`}

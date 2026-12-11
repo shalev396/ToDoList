@@ -58,7 +58,7 @@ function DialogContent({
       >
         {children}
         {closeLabel === undefined ? null : (
-          <DialogPrimitive.Close className="absolute top-3 end-3 flex size-8 min-h-11 min-w-11 items-center pointer-coarse:top-1.5 pointer-coarse:end-1.5 pointer-fine:min-h-0 pointer-fine:min-w-0 justify-center rounded-sm text-muted-foreground transition-colors hover:bg-sunken hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+          <DialogPrimitive.Close className="absolute top-3 end-3 flex size-8 min-h-11 min-w-11 items-center pointer-coarse:top-1.5 pointer-coarse:end-1.5 pointer-fine:min-h-0 pointer-fine:min-w-0 justify-center z-10 rounded-full bg-popover/90 text-muted-foreground shadow-xs backdrop-blur-sm transition-colors hover:bg-sunken hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
             <XIcon className="size-4" aria-hidden="true" />
             <span className="sr-only">{closeLabel}</span>
           </DialogPrimitive.Close>
