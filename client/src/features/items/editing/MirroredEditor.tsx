@@ -603,7 +603,8 @@ function EditForm({
     <form
       ref={form}
       onSubmit={submit}
-      className="flex flex-col gap-4"
+      // Its own width decides the columns: the sheet is 32rem even in a wide window.
+      className="@container flex flex-col gap-4"
       noValidate
       data-item-edit-form=""
     >
@@ -637,7 +638,7 @@ function EditForm({
             </>,
           )}
       {status === undefined && priority === undefined ? null : (
-        <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
           {status === undefined
             ? null
             : shell(
@@ -689,7 +690,7 @@ function EditForm({
             <Input
               id={`${ids}-due`}
               type="date"
-              className="w-auto self-start"
+              className="max-w-56 self-start"
               value={draft.dueDate}
               min="1970-01-01"
               max="2999-12-31"
@@ -701,7 +702,7 @@ function EditForm({
             />,
           )}
       {start === undefined && end === undefined ? null : (
-        <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
           {start === undefined
             ? null
             : shell(
@@ -711,7 +712,7 @@ function EditForm({
                   <Input
                     id={`${ids}-start`}
                     type="date"
-                    className="w-auto"
+                    className="min-w-0 flex-[2_1_8.5rem]"
                     value={draft.startDate}
                     min="1970-01-01"
                     max="2999-12-31"
@@ -727,7 +728,7 @@ function EditForm({
                   {timed ? (
                     <Input
                       type="time"
-                      className="w-auto"
+                      className="min-w-0 flex-[1_1_6rem]"
                       aria-label={t('items.edit.startTime')}
                       value={draft.startTime}
                       disabled={!start.editable}
@@ -751,7 +752,7 @@ function EditForm({
                   <Input
                     id={`${ids}-end`}
                     type="date"
-                    className="w-auto"
+                    className="min-w-0 flex-[2_1_8.5rem]"
                     value={draft.endDate}
                     min={draft.startDate || '1970-01-01'}
                     max="2999-12-31"
@@ -763,7 +764,7 @@ function EditForm({
                   />
                   <Input
                     type="time"
-                    className="w-auto"
+                    className="min-w-0 flex-[1_1_6rem]"
                     aria-label={t('items.edit.endTime')}
                     value={draft.endTime}
                     disabled={!end.editable}

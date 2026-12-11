@@ -9,7 +9,7 @@ export const connect = {
   copied: 'הועתק.',
   copyFailed: 'ההעתקה לא הצליחה. סמנו את הטקסט והעתיקו ידנית.',
   copy: 'העתקה',
-  copyLabel: 'העתקת {{label}}',
+  copyLabel: '{{copy}} של {{label}}',
   cancel: 'ביטול',
   done: 'סיום',
   status: {

@@ -13,7 +13,16 @@ You can also:
 - build your own pages from blocks;
 - share a workspace with classmates;
 - let AI agents read and build pages through MCP.
-  > **Status:** built, not deployed yet. Every stage is deployed from this repo with AWS CDK; see [Deployment](docs/deployment.md).
+
+> **Live:** [todolist.shalev396.com](https://todolist.shalev396.com). Every stage is deployed from this repo with AWS CDK; see [Deployment](docs/deployment.md).
+
+## On a phone
+
+The calendar opens on **one day's hours**, scrolled to your start hour: ‹ › or a swipe sideways moves a day (mirrored in Hebrew), and **Day | List | Month** switches the view. The month is a grid of colour bars, three a day, and a tap on a day opens its hours. A phone's choice is kept for the visit only, so it never changes the layout saved for wide screens. Forms lay out by their own width rather than the window's, so a side sheet stacks its fields wherever it is narrow.
+
+| Day                                                                                                 | Month                                                                                                   | Editing a to-do                                                                                 |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| <img src="docs/screenshots/mobile/calendar-day.png" width="240" alt="Calendar day view on a phone"> | <img src="docs/screenshots/mobile/calendar-month.png" width="240" alt="Calendar month view on a phone"> | <img src="docs/screenshots/mobile/edit-sheet.png" width="240" alt="Editing a to-do on a phone"> |
 
 ## Architecture
 

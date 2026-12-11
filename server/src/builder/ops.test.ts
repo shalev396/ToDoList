@@ -810,6 +810,8 @@ describe('set_view, set_title, set_vars', () => {
     const draft = wired();
     const next = run(draft, { op: 'set_view', blockId: 'blk_t000000003', view: 'month' });
     assert.equal(block(next, 'blk_t000000003').viz['view'], 'month');
+    const day = run(draft, { op: 'set_view', blockId: 'blk_t000000003', view: 'day' });
+    assert.equal(block(day, 'blk_t000000003').viz['view'], 'day');
     refuses(draft, [{ op: 'set_view', blockId: 'blk_t000000001', view: 'list' }], '/ops/0/blockId');
   });
 
@@ -994,7 +996,7 @@ function randomOp(random: () => number, draft: DashboardDraft): Op {
       return {
         op: 'set_view',
         blockId: calendar.id,
-        view: pick(random, ['week', 'month', 'list']),
+        view: pick(random, ['day', 'week', 'month', 'list']),
       };
     }
     case 'set_title':

@@ -77,7 +77,7 @@ export const dataBlocks = {
     total: 'total',
     legend: 'Filter by segment',
     legendMore: '+{{count}} more',
-    legendMoreLabel: 'Show {{count}} more segments',
+    legendMoreLabel: '{{more}} segments',
     segment: '{{name}}: {{count}}',
     filterBy: 'Show only {{name}}',
     clear: 'Clear the filter',

@@ -3,7 +3,9 @@ export const timeBlocks = {
   calendar: {
     viewLabel: 'תצוגת יומן',
     scrollRegion: 'אירועי היומן',
+    day: 'יום',
     week: 'שבוע',
+    list: 'רשימה',
     month: 'חודש',
     previous: 'הקודם',
     next: 'הבא',

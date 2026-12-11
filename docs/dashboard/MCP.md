@@ -343,7 +343,7 @@ Goal: an agent can do in Elytra what Remi did in Notion. That covers creating th
 ### 8.1 Model (from FRONTEND.md)
 - **Dashboard:** `{id, title, topic?, variables ($page.*), blocks[], version, publishedVersion}`. Stored in `Dashboards` + `DashboardVersions` (DATA.md §3.11–3.12); schema owned by BUILDER.md.
 - **Block:** `{id, type, title, gridPos{x,y,w,h}, query{source, where{combinator, rules[{field, operator, value}]}, dateRange, groupBy, aggregate, sort, limit}, rules[{if, then}], viz{kind,…}, listen[], savedViewId}`
-- **Block `type`:** `list | table | kanban | calendar | chart | clock | counter | deadlines | note | filter | action`. `viz.kind` covers donut, bar, line, number, and calendar `week|month`, which defaults to **week**.
+- **Block `type`:** `list | table | kanban | calendar | chart | clock | counter | deadlines | note | filter | action`. `viz.kind` covers donut, bar, line, number, and calendar `day|week|month|list`, which defaults to **week**.
 - **Connections (cross-filters):** filter blocks and chart clicks set `$page.*` variables, and other blocks `listen` to them. For example, clicking a donut slice sets `$page.provider`, and the table and deadlines blocks filter.
 - **Caps** (FRONTEND.md): ≤10 rules, ≤3 group-bys per block, ≤40 blocks per dashboard. Validation is enforced server-side with the same shared schema.
 

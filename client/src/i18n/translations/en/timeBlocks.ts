@@ -3,7 +3,9 @@ export const timeBlocks = {
   calendar: {
     viewLabel: 'Calendar view',
     scrollRegion: 'Calendar events',
+    day: 'Day',
     week: 'Week',
+    list: 'List',
     month: 'Month',
     previous: 'Previous',
     next: 'Next',

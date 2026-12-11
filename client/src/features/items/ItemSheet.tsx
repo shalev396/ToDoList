@@ -529,7 +529,7 @@ function EditForm({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
+    <form onSubmit={submit} className="@container flex flex-col gap-3" noValidate>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={ids.title}>{t('items.sheet.editTitle')}</Label>
         <Input
@@ -544,8 +544,8 @@ function EditForm({
           }}
         />
       </div>
-      <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-        <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <Label htmlFor={ids.due}>{t('items.sheet.editDue')}</Label>
           <Input
             id={ids.due}
@@ -556,7 +556,7 @@ function EditForm({
             }}
           />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5">
           <Label htmlFor={ids.status}>{t('items.sheet.editStatus')}</Label>
           <SelectField
             id={ids.status}
@@ -743,7 +743,7 @@ function OverlayControls({
               id={ids.date}
               type="date"
               data-planned-date
-              className="w-auto"
+              className="min-w-0 flex-[2_1_8.5rem]"
               min="1970-01-01"
               max="2999-12-31"
               value={plannedDraft.date}
@@ -768,7 +768,7 @@ function OverlayControls({
               type="time"
               data-planned-time
               aria-label={t('items.sheet.plannedTime')}
-              className="w-auto"
+              className="min-w-0 flex-[1_1_6rem]"
               value={plannedDraft.time}
               disabled={planned.date === ''}
               onPointerDown={() => {
