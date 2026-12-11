@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { phraseAround } from '@/lib/phraseAround';
 import { SettingsSection } from '@/pages/settings/SettingsLayout';
 import type { PlaceView } from '@api-types/travel.ts';
 import {
@@ -255,6 +256,11 @@ function PlaceRow({
   const save = useSavePlace(workspaceId);
   const [editing, setEditing] = useState(false);
   const editButton = useRef<HTMLButtonElement | null>(null);
+  // Make Home is named by its visible text plus the place for screen readers only: "Make Home:
+  // Braude".
+  const [makeHomeBefore, makeHomeAfter] = phraseAround((slot) =>
+    t('travel.places.makeHomeLabel', { makeHome: slot, name: place.name }),
+  );
   const backToEdit = useRef(false);
   // Cancelled or saved: the keyboard goes back to this place's Edit button.
   useEffect(() => {
@@ -321,7 +327,6 @@ function PlaceRow({
             variant="ghost"
             className="max-md:h-11"
             disabled={save.isPending}
-            aria-label={t('travel.places.makeHomeLabel', { name: place.name })}
             onClick={() => {
               save.mutate(
                 { id: place.id, body: { home: true } },
@@ -339,7 +344,9 @@ function PlaceRow({
             }}
           >
             <House aria-hidden="true" />
+            {makeHomeBefore ? <span className="sr-only">{makeHomeBefore}</span> : null}
             {t('travel.places.makeHome')}
+            {makeHomeAfter ? <span className="sr-only">{makeHomeAfter}</span> : null}
           </Button>
         )}
         <Button

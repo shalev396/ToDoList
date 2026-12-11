@@ -4,6 +4,7 @@ import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { phraseAround } from '@/lib/phraseAround';
 
 /**
  * A value shown for copying: read-only, selected on focus. Toasts say only that it was copied
@@ -21,6 +22,8 @@ export function CopyField({
 }) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
+  // Named by its visible "Copy" plus the field's label for screen readers only: "Copy MCP address".
+  const [before, after] = phraseAround((slot) => t('connect.copyLabel', { copy: slot, label }));
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -46,14 +49,11 @@ export function CopyField({
             event.currentTarget.select();
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void copy()}
-          aria-label={t('connect.copyLabel', { label })}
-        >
+        <Button type="button" variant="outline" onClick={() => void copy()}>
           <Copy aria-hidden="true" />
+          {before ? <span className="sr-only">{before}</span> : null}
           {t('connect.copy')}
+          {after ? <span className="sr-only">{after}</span> : null}
         </Button>
       </div>
     </div>

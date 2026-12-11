@@ -103,7 +103,7 @@ def test_add_home_and_a_place_by_name_and_address(
 
     # Braude becomes Home; the old Home becomes a plain place.
     with page.expect_response(_travel_call("PATCH", "places/"), timeout=APP_REQUEST_TIMEOUT) as patched:
-        braude.get_by_role("button", name="Make Braude your Home").click()
+        braude.get_by_role("button", name="Make Home").click()
     assert patched.value.status == 200
     assert patched.value.request.post_data_json == {"home": True}
     expect(braude.locator("[data-home-badge]")).to_be_visible(timeout=NORMAL_TIMEOUT)

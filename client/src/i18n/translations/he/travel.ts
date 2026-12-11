@@ -45,7 +45,7 @@ export const travel = {
     saving: 'שומרים…',
     cancel: 'ביטול',
     makeHome: 'הגדרה כבית',
-    makeHomeLabel: 'הגדרת {{name}} כבית שלכם',
+    makeHomeLabel: '{{makeHome}}: {{name}}',
     remove: 'הסרה',
     removeLabel: 'הסרת {{name}}',
     removeTitle: 'להסיר את {{name}}?',
