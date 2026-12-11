@@ -261,7 +261,7 @@ export default function ChartBlock({ dashboard, block }: BlockComponentProps) {
       <button
         type="button"
         aria-pressed={emitName === null ? undefined : pressed}
-        aria-label={t('dataBlocks.chart.filterBy', { name })}
+        aria-label={`${t('dataBlocks.chart.filterBy', { name })} ${format.format(segment.value)}`}
         onClick={() => {
           choose(segment, name);
         }}
