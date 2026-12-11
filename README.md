@@ -13,7 +13,8 @@ You can also:
 - build your own pages from blocks;
 - share a workspace with classmates;
 - let AI agents read and build pages through MCP.
-  > **Status:** built, not deployed yet. Every stage is deployed from this repo with AWS CDK; see [Deployment](docs/deployment.md).
+
+> **Live:** [todolist.shalev396.com](https://todolist.shalev396.com). Every stage is deployed from this repo with AWS CDK; see [Deployment](docs/deployment.md).
 
 ## On a phone
 
