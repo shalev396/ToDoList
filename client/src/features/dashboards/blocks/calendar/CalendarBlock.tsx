@@ -18,6 +18,7 @@ import type { DateClickArg } from '@fullcalendar/interaction';
 import type {
   DateSelectArg,
   DateSpanApi,
+  EventClickArg,
   EventContentArg,
   EventMountArg,
 } from '@fullcalendar/core';
@@ -87,10 +88,10 @@ import {
   type ChipLayout,
 } from './chipLayout';
 import { AreaChooser } from './AreaChooser';
+import { readView, tappedDay, type DayCell, type View } from './calendarView';
 import { readStartHour, slotTime, startScrollTop } from './startHour';
 import { useSaveCalendarViz } from './useSaveCalendarViz';
 
-type View = 'day' | 'week' | 'month';
 /** What a phone offers: a day's hours, the week as a list, or the month as colour bars. */
 type PhoneView = 'day' | 'list' | 'month';
 
@@ -174,15 +175,6 @@ function shift(anchor: Date, view: View, direction: -1 | 1, timeZone: string): D
 
 function isTimeRow(row: QueryRow): row is ItemQueryRow {
   return 'kind' in row;
-}
-
-function readView(viz: Record<string, unknown>): { view: View; list: boolean; month: boolean } {
-  const view = viz['view'];
-  return {
-    view: view === 'month' ? 'month' : view === 'day' ? 'day' : 'week',
-    list: view === 'list',
-    month: viz['allowMonth'] !== false,
-  };
 }
 
 /**
@@ -478,6 +470,35 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
     const end = new Date(arg.date.getTime() + SLOT_MINUTES * 60_000);
     openAt(wallOf(arg.date), wallOf(end), arg.jsEvent);
   };
+  /**
+   * A tap on a phone month's colour bar opens the day it is on, like a tap on the day: for a bar
+   * across days, the day under the finger (calendarView.ts).
+   */
+  const openTappedDay = (arg: EventClickArg) => {
+    const target = arg.jsEvent.target instanceof Element ? arg.jsEvent.target : arg.el;
+    // The "+n" popover is one day's, over other days' cells: its own date says it.
+    const inPopover = target.closest('.fc-popover') !== null;
+    const cells: DayCell[] = inPopover
+      ? []
+      : Array.from(
+          arg.el
+            .closest('.fc-daygrid-body')
+            ?.querySelectorAll<HTMLElement>('.fc-daygrid-day[data-date]') ?? [],
+        ).map((cell) => {
+          const box = cell.getBoundingClientRect();
+          return {
+            date: cell.dataset['date'] ?? '',
+            left: box.left,
+            right: box.right,
+            top: box.top,
+            bottom: box.bottom,
+          };
+        });
+    const inside = target.closest<HTMLElement>('[data-date]')?.dataset['date'] ?? null;
+    const first = wallOf(arg.event.start ?? anchor).slice(0, 10);
+    const day = tappedDay(pointOf(arg.jsEvent), cells, inside, first);
+    openDay(new Date(`${day}T12:00:00Z`));
+  };
   const openArea = (occurrence: { row: { id: string }; originalStart: Date | null }) => {
     openItem(occurrence.row.id, occurrence.originalStart ?? undefined);
   };
@@ -515,7 +536,8 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
         </div>
       );
     }
-    // A phone's month: a bar in the event's colour; its name and time are in its label.
+    // A phone's month: a bar in the event's colour; its name and time are in its label (describe),
+    // areas' too.
     if (monthBars) {
       return <span aria-hidden="true" className="block h-1" data-month-bar="" />;
     }
@@ -684,15 +706,16 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
       // The tint alone is close to the card: a 1px edge in the Scheduled step outlines it.
       arg.el.setAttribute('data-role', 'area');
       arg.el.style.setProperty('--tc-edge', colourVar(props.family, 'scheduled'));
-      if (props.inactive !== null && arg.event.display !== 'background') {
-        // A month or list row: struck through, so its name says why.
+      if (arg.event.display !== 'background' && (props.inactive !== null || monthBars)) {
+        // A month or list row struck through: its name says why. A phone month's bar shows no
+        // title or time, so its name carries them (a row elsewhere is named by its text).
         const areaWhen = arg.event.allDay
           ? t('timeBlocks.calendar.allDay')
           : isolateLtr(`${wallTime(arg.event.start)}–${wallTime(arg.event.end)}`);
-        const areaName = `${t('timeBlocks.calendar.areaLabel', {
-          title: arg.event.title,
-          when: areaWhen,
-        })}. ${t(inactiveKey(props.inactive))}`;
+        const areaName = [
+          t('timeBlocks.calendar.areaLabel', { title: arg.event.title, when: areaWhen }),
+          ...(props.inactive === null ? [] : [t(inactiveKey(props.inactive))]),
+        ].join('. ');
         arg.el.setAttribute('aria-label', areaName);
         arg.el.setAttribute('title', areaName);
       }
@@ -948,6 +971,11 @@ export default function CalendarBlock({ dashboard, block, editing }: BlockCompon
             eventDidMount={describe}
             eventClick={(arg) => {
               arg.jsEvent.preventDefault();
+              // A phone's month is an index: a bar, like its day, opens the day.
+              if (monthBars) {
+                openTappedDay(arg);
+                return;
+              }
               // An editor's click on an area's band is a click on its time: the grid's selection
               // (or tap) asks what to do there (AreaChooser). Opening the area too would race it.
               if (selectable && arg.event.display === 'background') {
