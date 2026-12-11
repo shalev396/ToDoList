@@ -162,7 +162,7 @@ export type DateField = (typeof DATE_FIELDS)[number];
 export const BLOCK_ACTIONS = ['sync_gcal', 'refresh_source', 'open_source'] as const;
 export type BlockAction = (typeof BLOCK_ACTIONS)[number];
 
-export const CALENDAR_VIEWS = ['week', 'month', 'list'] as const;
+export const CALENDAR_VIEWS = ['day', 'week', 'month', 'list'] as const;
 export const CHART_KINDS = ['donut', 'bar', 'line', 'number'] as const;
 export const FILTER_KINDS = ['chips', 'select', 'datePresets'] as const;
 export const TONES = ['destructive', 'warning', 'success', 'muted'] as const;
