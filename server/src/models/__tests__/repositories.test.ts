@@ -714,6 +714,53 @@ describe('ItemRepository', () => {
     assert.equal((await ItemRepository.findById('w-series', exception.id))?.overlay.disabled, null);
   });
 
+  it('the new part of a split Google series starts disabled when the part before it is', async () => {
+    const part = (eventId: string, start: string): ItemUpsert => ({
+      integrationId: 'i-1',
+      kind: 'event',
+      topicId: null,
+      title: eventId,
+      status: 'open',
+      startAt: new Date(start),
+      source: {
+        provider: 'google_calendar',
+        accountId: 'me@example.test',
+        externalId: `cal:${eventId}`,
+        key: null,
+        url: 'https://calendar.google.com/x',
+        updatedAtSource: null,
+        etag: null,
+        hash: null,
+      },
+      props: { calendarId: 'cal', eventId, recurrence: ['RRULE:FREQ=DAILY'] },
+    });
+    const ws = 'w-split';
+    const series = { integrationId: 'i-1', accountId: 'me@example.test', calendarId: 'cal' };
+    const at = new Date('2026-11-22T10:00:00.000Z');
+    const disabledOf = async (title: string): Promise<boolean | null | undefined> =>
+      (
+        await ItemRepository.aggregate<{ overlay: { disabled: boolean | null } }>(ws, [
+          { $match: { title } },
+        ])
+      )[0]?.overlay.disabled;
+    await ItemRepository.bulkUpsert(ws, [
+      part('m', '2026-11-01T08:00:00.000Z'),
+      part('mm', '2026-11-01T08:00:00.000Z'),
+    ]);
+    await ItemRepository.setSeriesDisabled(ws, { ...series, eventId: 'm' }, true, at);
+    const second = 'm_R20261201T080000';
+    await ItemRepository.bulkUpsert(ws, [
+      part(second, '2026-12-01T08:00:00.000Z'),
+      part('mm_R20261201T080000', '2026-12-01T08:00:00.000Z'),
+    ]);
+    assert.equal(await disabledOf(second), true);
+    assert.equal(await disabledOf('mm_R20261201T080000'), null);
+    // Enabled again by the member: the next part follows the one before it, not the first.
+    await ItemRepository.setSeriesDisabled(ws, { ...series, eventId: second }, false, at);
+    await ItemRepository.bulkUpsert(ws, [part('m_R20270101T080000', '2027-01-01T08:00:00.000Z')]);
+    assert.equal(await disabledOf('m_R20270101T080000'), null);
+  });
+
   it('a sync never writes the disabled marks', async () => {
     await ItemRepository.bulkUpsert('w-items', [jiraIssue('777', 'sha1:a')]);
     const id = await mirroredId('w-items', '777');
