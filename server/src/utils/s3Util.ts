@@ -376,7 +376,10 @@ export async function listObjectsInPrefix(prefix: string): Promise<string[]> {
  * export ZIPs under `tmp/` are left alone: they expire by lifecycle rule within a day.
  */
 export async function clearUserUploadedAssets(): Promise<void> {
-  const keys = await listObjectsInPrefix(`${MEDIA_PREFIX}/`);
+  const keys = [
+    ...(await listObjectsInPrefix(`${MEDIA_PREFIX}/`)),
+    ...(await listObjectsInPrefix(`${S3_PREFIXES.boards}/`)),
+  ];
   if (keys.length === 0) return;
   await stageObjectStore().deleteMany(keys);
 }

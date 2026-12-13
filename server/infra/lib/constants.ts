@@ -97,6 +97,8 @@ export function stackTags(stage: Stage): Record<string, string> {
  */
 export const S3_PREFIXES = {
   media: 'media',
+  /** Pictures of imported whiteboard pages: private, read through short-lived links only. */
+  boards: 'boards',
   tmp: 'tmp',
   staging: 'tmp/staging',
   exports: 'tmp/exports',

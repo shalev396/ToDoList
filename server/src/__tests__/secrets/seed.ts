@@ -7,6 +7,7 @@ export type SeedKind =
   | 'jira_token'
   | 'clickup_token'
   | 'linear_key'
+  | 'openrouter_key'
   | 'moodle_token'
   | 'github_token'
   | 'github_projects_token'
@@ -24,6 +25,8 @@ export const JIRA_CREDENTIAL = {
 };
 export const CLICKUP_CREDENTIAL = { token: ['pk', '_12345678_', tail(28)].join('') };
 export const LINEAR_CREDENTIAL = { apiKey: ['lin', '_api_', tail(30)].join('') };
+/** A member's own OpenRouter key (classes/ai/AiKey.ts). */
+export const OPENROUTER_KEY = ['sk', '-or-v1-', tail(40)].join('');
 export const MOODLE_CREDENTIAL = { token: '0123456789abcdef'.repeat(2) };
 export const GITHUB_CREDENTIAL = {
   token: ['github', '_pat_', tail(30), '_KLMNOP'].join(''),
@@ -61,6 +64,7 @@ export const STATIC_SECRETS: readonly SeededValue[] = [
   { kind: 'jira_token', value: JIRA_CREDENTIAL.token },
   { kind: 'clickup_token', value: CLICKUP_CREDENTIAL.token },
   { kind: 'linear_key', value: LINEAR_CREDENTIAL.apiKey },
+  { kind: 'openrouter_key', value: OPENROUTER_KEY },
   { kind: 'moodle_token', value: MOODLE_CREDENTIAL.token },
   { kind: 'github_token', value: GITHUB_CREDENTIAL.token },
   { kind: 'github_projects_token', value: GITHUB_CREDENTIAL.projectsToken },

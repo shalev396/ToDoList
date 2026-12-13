@@ -26,6 +26,8 @@ import { Role } from '../base/Role.js';
 import { WorkspaceEntity } from '../base/WorkspaceEntity.js';
 import { AuditLog } from '../AuditLog.js';
 import { Integration } from '../integration/index.js';
+import { AiKey } from '../ai/AiKey.js';
+import { Whiteboard } from '../whiteboard/Whiteboard.js';
 import { TravelData } from '../travel/TravelData.js';
 import { assertOwner } from './ownerOnly.js';
 
@@ -183,6 +185,8 @@ export class Member extends WorkspaceEntity<MembershipData> implements Auditable
     const membership = await (await getMembershipRepository()).find(caller.workspaceId, userId);
     if (membership === null) {
       await TravelData.forgetMember(caller.workspaceId, userId);
+      await Whiteboard.forgetMember(caller.workspaceId, userId);
+      await AiKey.forgetMember(caller.workspaceId, userId);
       const finished = await Integration.disconnectAllOf(caller.workspaceId, caller.actor, userId);
       if (finished === 0) throw new AppError(404, 'Member not found');
       return;
@@ -227,6 +231,8 @@ export class Member extends WorkspaceEntity<MembershipData> implements Auditable
     await (await getAgentKeyRepository()).revokeForUser(workspaceId, userId);
     await Integration.disconnectAllOf(workspaceId, actor, userId);
     await TravelData.forgetMember(workspaceId, userId);
+    await Whiteboard.forgetMember(workspaceId, userId);
+    await AiKey.forgetMember(workspaceId, userId);
   }
 
   /** Every active member's membership ends (a workspace is deleted), one by one. */

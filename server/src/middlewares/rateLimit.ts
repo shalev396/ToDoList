@@ -74,6 +74,13 @@ export function userKey(req: Request, res: Response): string {
 export const privateUserLimiter = limiter(200, userKey);
 
 /**
+ * Whiteboards have their own budget: a board saves as it is written on, and asks for changes about
+ * once a second while the tutor or an agent draws. Same keys, same order as above.
+ */
+export const boardLimiter = limiter(3000, tokenKey);
+export const boardUserLimiter = limiter(2500, userKey);
+
+/**
  * Auth endpoints (/api/public/auth: login, signup, forgot-password, …), per address: nobody is
  * signed in yet. These hit Cognito/SES and are the primary abuse target — keep tight.
  */

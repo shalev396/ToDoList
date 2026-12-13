@@ -90,6 +90,8 @@ describe('domain enums (shared with the client)', () => {
       'workspace:share',
       'builder:write',
       'builder:publish',
+      'whiteboards:read',
+      'whiteboards:write',
     ]);
     assert.deepEqual(domain.CALENDAR_LINK_DIRECTIONS, ['to_google', 'from_google']);
     assert.deepEqual(domain.DASHBOARD_PAGES, ['topic', 'group']);

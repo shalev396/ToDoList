@@ -129,3 +129,6 @@ export const handler = async (event: unknown, context: Context): Promise<unknown
   if (isApiAction(action)) return runAction(action, context);
   return http(event as object, context);
 };
+
+/** The streaming function's handler: the same bundle (stream.ts). */
+export { streamHandler } from './stream.js';

@@ -174,6 +174,8 @@ describe('McpAuthorization', () => {
       'integrations:read',
       'integrations:connect',
       'workspace:read',
+      'whiteboards:read',
+      'whiteboards:write',
     ]);
     assert.deepEqual(viewerEntry.preselected, ['read']);
     assert.equal(viewerEntry.atCap, false);
@@ -196,7 +198,12 @@ describe('McpAuthorization', () => {
     const view = await McpAuthorization.describe(requestId, team.owner.id);
     assert.equal(view.readonly, true);
     const entry = entryOf(view, team.workspace.id);
-    assert.deepEqual(entry.allowed, ['read', 'integrations:read', 'workspace:read']);
+    assert.deepEqual(entry.allowed, [
+      'read',
+      'integrations:read',
+      'workspace:read',
+      'whiteboards:read',
+    ]);
     assert.deepEqual(entry.preselected, ['read', 'workspace:read']);
     const refusal = await appError(
       McpAuthorization.approve(requestId, Actor.user(team.owner.id), {

@@ -1,0 +1,93 @@
+import mongoose from 'mongoose';
+
+import { AI_KEY_TABLE_NAME, type AiKeyData, type IAiKeyRepository } from '../definitions/AiKey.js';
+import type { CredentialEnvelope } from '../definitions/Credential.js';
+import { uuidIdField } from './common.js';
+
+type AiKeyFields = Omit<AiKeyData, 'id'> & { _id: string; enc?: CredentialEnvelope };
+
+const text = { type: String, required: true };
+
+const envelopeSchema = new mongoose.Schema<CredentialEnvelope>(
+  {
+    alg: text,
+    keyProvider: text,
+    kmsKeyArn: { type: String, default: null },
+    keyVersion: { type: Number, required: true },
+    wrappedDataKey: text,
+    iv: text,
+    authTag: text,
+    ciphertext: text,
+    aad: text,
+  },
+  { _id: false },
+);
+
+const aiKeySchema = new mongoose.Schema<AiKeyFields>(
+  {
+    _id: uuidIdField,
+    workspaceId: text,
+    ownerUserId: text,
+    name: text,
+    model: text,
+    lastUsedAt: { type: Date, default: null },
+    // Never read unless asked for by name (findSealedKey).
+    enc: { type: envelopeSchema, select: false },
+  },
+  { timestamps: true, collection: AI_KEY_TABLE_NAME },
+);
+aiKeySchema.index({ workspaceId: 1, ownerUserId: 1 }, { unique: true });
+
+export const AiKeyMongoModel = mongoose.model<AiKeyFields>('AiKey', aiKeySchema);
+
+function toData(doc: AiKeyFields): AiKeyData {
+  return {
+    id: doc._id,
+    workspaceId: doc.workspaceId,
+    ownerUserId: doc.ownerUserId,
+    name: doc.name,
+    model: doc.model,
+    lastUsedAt: doc.lastUsedAt ?? null,
+  };
+}
+
+export const AiKeyRepository: IAiKeyRepository = {
+  async findMeta(workspaceId, ownerUserId) {
+    const doc = await AiKeyMongoModel.findOne({ workspaceId, ownerUserId }).lean<AiKeyFields>();
+    return doc ? toData(doc) : null;
+  },
+
+  async findSealedKey(workspaceId, ownerUserId) {
+    const doc = await AiKeyMongoModel.findOne({ workspaceId, ownerUserId })
+      .select('+enc')
+      .lean<AiKeyFields>();
+    return doc?.enc === undefined ? null : { ...toData(doc), enc: doc.enc };
+  },
+
+  async save({ id, workspaceId, ownerUserId, name, model, enc }) {
+    // The id is part of what the ciphertext is bound to, so a new key is a new document.
+    await AiKeyMongoModel.deleteOne({ workspaceId, ownerUserId });
+    await AiKeyMongoModel.create({ _id: id, workspaceId, ownerUserId, name, model, enc });
+  },
+
+  async setModel(workspaceId, ownerUserId, model) {
+    const result = await AiKeyMongoModel.updateOne(
+      { workspaceId, ownerUserId },
+      { $set: { model } },
+    );
+    return result.matchedCount > 0;
+  },
+
+  async touch(workspaceId, ownerUserId, at) {
+    await AiKeyMongoModel.updateOne({ workspaceId, ownerUserId }, { $set: { lastUsedAt: at } });
+  },
+
+  async delete(workspaceId, ownerUserId) {
+    const result = await AiKeyMongoModel.deleteOne({ workspaceId, ownerUserId });
+    return result.deletedCount > 0;
+  },
+
+  async deleteForWorkspace(workspaceId) {
+    await AiKeyMongoModel.deleteMany({ workspaceId });
+  },
+};

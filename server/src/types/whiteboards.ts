@@ -1,0 +1,255 @@
+/**
+ * Whiteboards: the one drawing format the board, the tutor and the MCP tools share. A page is
+ * 1600 units wide (A4 portrait by default), origin at the top left, y down.
+ *
+ * The operations (`write`, `line`, `rect`, `ellipse`, `path`, `erase`) are adapted from Whiteboard
+ * AI Tutor's protocol v1 (https://github.com/molly554/whiteboard-ai-tutor, MIT licence); `stroke`
+ * (handwriting) and `math` (TeX) are ours. Everything here is data: `path` is a strict list of
+ * absolute commands and TeX is rendered untrusted, so no shape can carry markup.
+ */
+import { z } from 'zod';
+
+export const PAGE_WIDTH = 1600;
+export const PAGE_HEIGHT = 2263;
+export const PAGE_HEIGHT_MAX = 8000;
+
+export const BOARD_COLOURS = ['ink', 'blue', 'red', 'green', 'gray'] as const;
+export const SHAPE_AUTHORS = ['user', 'ai', 'agent'] as const;
+export type ShapeAuthor = (typeof SHAPE_AUTHORS)[number];
+
+/** Most shapes one write may carry, and most points one stroke may (x, y, pressure each). */
+export const SHAPES_PER_WRITE = 200;
+export const STROKE_VALUES_MAX = 15_000;
+export const PAGES_MAX = 200;
+export const BOARDS_MAX = 500;
+
+const Coord = z.number().min(-2000).max(10_000);
+const Size = z.number().min(0).max(10_000);
+export const ShapeId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'letters, digits, _ and - only');
+const Colour = z.enum(BOARD_COLOURS).default('ink');
+const Width = z.number().min(0.5).max(80);
+const Fill = z.enum(BOARD_COLOURS).optional();
+const Dash = z.boolean().optional();
+const Arrow = z.union([z.boolean(), z.literal('both')]).optional();
+
+/** Absolute commands only (M L H V C Q A Z), with numbers: nothing else is a path. */
+export const PATH_DATA = /^[MLHVCQAZ0-9eE\s,.+-]+$/;
+
+export const StrokeShape = z.strictObject({
+  op: z.literal('stroke'),
+  id: ShapeId,
+  tool: z.enum(['pen', 'highlighter']),
+  color: Colour,
+  width: Width,
+  /** x, y, pressure (0 to 1), flattened. */
+  points: z
+    .array(z.number().min(-2000).max(10_000))
+    .min(3)
+    .max(STROKE_VALUES_MAX)
+    .refine((values) => values.length % 3 === 0, 'x, y and pressure for every point'),
+});
+
+export const WriteShape = z.strictObject({
+  op: z.literal('write'),
+  id: ShapeId,
+  x: Coord,
+  y: Coord,
+  text: z.string().min(1).max(2000),
+  size: z.number().min(12).max(160).default(40),
+  color: Colour,
+  anchor: z.enum(['start', 'middle']).optional(),
+  underline: z.boolean().optional(),
+});
+
+export const MathShape = z.strictObject({
+  op: z.literal('math'),
+  id: ShapeId,
+  x: Coord,
+  y: Coord,
+  tex: z.string().min(1).max(2000),
+  size: z.number().min(12).max(160).default(40),
+  color: Colour,
+});
+
+export const LineShape = z.strictObject({
+  op: z.literal('line'),
+  id: ShapeId,
+  x1: Coord,
+  y1: Coord,
+  x2: Coord,
+  y2: Coord,
+  color: Colour,
+  width: Width.default(5),
+  arrow: Arrow,
+  dash: Dash,
+});
+
+export const RectShape = z.strictObject({
+  op: z.literal('rect'),
+  id: ShapeId,
+  x: Coord,
+  y: Coord,
+  w: Size,
+  h: Size,
+  color: Colour,
+  width: Width.default(5),
+  fill: Fill,
+});
+
+export const EllipseShape = z.strictObject({
+  op: z.literal('ellipse'),
+  id: ShapeId,
+  cx: Coord,
+  cy: Coord,
+  rx: Size,
+  ry: Size,
+  rotate: z.number().min(-360).max(360).optional(),
+  color: Colour,
+  width: Width.default(5),
+  fill: Fill,
+});
+
+export const PathShape = z.strictObject({
+  op: z.literal('path'),
+  id: ShapeId,
+  d: z.string().min(1).max(8000).regex(PATH_DATA, 'absolute path commands only (M L H V C Q A Z)'),
+  color: Colour,
+  width: Width.default(5),
+  fill: Fill,
+  arrow: Arrow,
+  dash: Dash,
+});
+
+/** What the tutor and an agent may draw (a stroke is a person's hand). */
+export const DrawShapeSchema = z.discriminatedUnion('op', [
+  WriteShape,
+  MathShape,
+  LineShape,
+  RectShape,
+  EllipseShape,
+  PathShape,
+]);
+export type DrawShape = z.output<typeof DrawShapeSchema>;
+
+export const ShapeSchema = z.discriminatedUnion('op', [
+  StrokeShape,
+  WriteShape,
+  MathShape,
+  LineShape,
+  RectShape,
+  EllipseShape,
+  PathShape,
+]);
+export type Shape = z.output<typeof ShapeSchema>;
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function boxOf(xs: readonly number[], ys: readonly number[]): Box {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const x of xs) {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+  }
+  for (const y of ys) {
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  return Number.isFinite(x0) && Number.isFinite(y0)
+    ? { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) }
+    : { x: 0, y: 0, w: 0, h: 0 };
+}
+
+/** About where a shape is: text by an average letter width, a path by the numbers it names. */
+export function shapeBox(shape: Shape): Box {
+  switch (shape.op) {
+    case 'stroke':
+      return boxOf(
+        shape.points.filter((_, i) => i % 3 === 0),
+        shape.points.filter((_, i) => i % 3 === 1),
+      );
+    case 'write': {
+      const lines = shape.text.split('\n');
+      const w = Math.max(...lines.map((line) => line.length)) * shape.size * 0.5;
+      const x = shape.anchor === 'middle' ? shape.x - w / 2 : shape.x;
+      return boxOf([x, x + w], [shape.y, shape.y + lines.length * shape.size * 1.3]);
+    }
+    case 'math':
+      return boxOf(
+        [shape.x, shape.x + Math.min(shape.tex.length, 60) * shape.size * 0.4],
+        [shape.y, shape.y + shape.size * 1.8],
+      );
+    case 'line':
+      return boxOf([shape.x1, shape.x2], [shape.y1, shape.y2]);
+    case 'rect':
+      return boxOf([shape.x, shape.x + shape.w], [shape.y, shape.y + shape.h]);
+    case 'ellipse':
+      return boxOf(
+        [shape.cx - shape.rx, shape.cx + shape.rx],
+        [shape.cy - shape.ry, shape.cy + shape.ry],
+      );
+    case 'path': {
+      const numbers = (shape.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+      return boxOf(
+        numbers.filter((_, i) => i % 2 === 0),
+        numbers.filter((_, i) => i % 2 === 1),
+      );
+    }
+  }
+}
+
+// ─── What the API answers ───────────────────────────────────────────────────
+
+export interface WhiteboardView {
+  id: string;
+  title: string;
+  folder: string | null;
+  pageCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface WhiteboardPageView {
+  id: string;
+  order: number;
+  width: number;
+  height: number;
+  /** A short-lived link to the imported page's picture; null for a blank page. */
+  backgroundUrl: string | null;
+}
+
+export interface WhiteboardObjectView {
+  id: string;
+  pageId: string;
+  author: ShapeAuthor;
+  rev: number;
+  /** Null: it was erased. */
+  shape: Shape | null;
+}
+
+export interface WhiteboardDetail extends WhiteboardView {
+  rev: number;
+  pages: WhiteboardPageView[];
+  objects: WhiteboardObjectView[];
+  sources: WhiteboardSourceView[];
+}
+
+export interface WhiteboardChanges {
+  rev: number;
+  /** Changes when pages were added or removed: the board then loads itself again. */
+  pageCount: number;
+  objects: WhiteboardObjectView[];
+  /** An agent or the tutor drew in the last minute: ask again soon. */
+  live: boolean;
+}
+
+export interface WhiteboardSourceView {
+  id: string;
+  title: string;
+  kind: 'pdf' | 'notability';
+  createdAt: Date;
+}

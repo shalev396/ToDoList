@@ -26,6 +26,7 @@ export function applyNagSuppressions(stack: Stack, config: StageConfig): void {
   const pinnedRuntime =
     'Pinned to Node.js 24 LTS, the version the layers, local toolchain and CI use; upgraded deliberately, together with them.';
   ack('Compute/Function', 'AwsSolutions-L1', pinnedRuntime);
+  ack('Compute/StreamFunction', 'AwsSolutions-L1', pinnedRuntime);
 
   // Storage
   ack('Storage/ClientBucket', 'AwsSolutions-S1', noAccessLogs);
@@ -102,6 +103,11 @@ export function applyNagSuppressions(stack: Stack, config: StageConfig): void {
     'Compute/FunctionRole/DefaultPolicy',
     `AwsSolutions-IAM5[Resource::<${logicalId('Storage/AssetsBucket/Resource')}.Arn>/media/*]`,
     'Object access is limited to the media/ prefix where user uploads live; keys are generated per upload.',
+  );
+  ack(
+    'Compute/FunctionRole/DefaultPolicy',
+    `AwsSolutions-IAM5[Resource::<${logicalId('Storage/AssetsBucket/Resource')}.Arn>/boards/*]`,
+    'Object access is limited to the boards/ prefix (pictures of imported whiteboard pages): never served by CloudFront, read through short-lived links; keys are generated per upload.',
   );
   ack(
     'Compute/FunctionRole/DefaultPolicy',

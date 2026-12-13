@@ -181,6 +181,8 @@ function readableNames(resource: CfnResource): string[] {
     .filter((s) => s !== 'Resource' && s !== 'Default')
     // The rule's invoke permission is named after the rule's logical ID: RulePermission.
     .map((s) => (s.startsWith('AllowEventRule') ? 'Permission' : s))
+    // So are CloudFront's permissions to call the streaming function.
+    .map((s) => (/^Invoke(?:Function)?From/i.test(s) ? 'StreamPermission' : s))
     .map((s) => routeName(s) ?? s.replace(/[^A-Za-z0-9]/g, ''));
   const last = segments[segments.length - 1];
   if (last === undefined) return [];
@@ -403,10 +405,12 @@ export function toComposerTemplate(source: CfnTemplate): CfnTemplate {
 
   // 4. Group boxes, listing each card once by the resource Composer keys it by.
   const groups = new Map<ComposerGroup, string[]>(COMPOSER_GROUPS.map((g) => [g, []]));
+  const originals = new Map(kept.map(([id, r]) => [rename.get(id) ?? id, r]));
   for (const [id, r] of kept) {
-    const group = GROUP_OF_CONSTRUCT[cdkPath(r)[1] ?? ''];
-    const members = group === undefined ? undefined : groups.get(group);
     const root = cardRoot(drawing, rename.get(id) ?? id);
+    // The card's own construct decides: a permission made elsewhere folds into it.
+    const group = GROUP_OF_CONSTRUCT[cdkPath(originals.get(root) ?? r)[1] ?? ''];
+    const members = group === undefined ? undefined : groups.get(group);
     if (members !== undefined && !members.includes(root)) members.push(root);
   }
   drawing.Metadata = {

@@ -49,6 +49,8 @@ const KEY_PROVIDERS = 'services/crypto/keyProviders.ts';
 const STAGE_KEY_PROVIDER = 'services/crypto/stageKeyProvider.ts';
 /** Seals a workspace's join-link token with the stage key (A2); it never touches credentials. */
 const JOIN_LINK_VAULT = 'classes/workspace/JoinLink.ts';
+/** Seals and opens a member's own OpenRouter key; it never touches integration credentials. */
+const AI_KEY_VAULT = 'classes/ai/AiKey.ts';
 const CREDENTIAL_MODULES = new Set([
   'models/mongoose/Credential.ts',
   'models/definitions/Credential.ts',
@@ -62,13 +64,24 @@ const CREDENTIAL_MODULES = new Set([
 const VAULT_IMPORTERS = new Set([INTEGRATION]);
 
 /** Besides tests, only these import services/crypto/envelope.ts (its `open` decrypts). */
-const ENVELOPE_IMPORTERS = new Set([VAULT, KEY_PROVIDERS, STAGE_KEY_PROVIDER, JOIN_LINK_VAULT]);
+const ENVELOPE_IMPORTERS = new Set([
+  VAULT,
+  KEY_PROVIDERS,
+  STAGE_KEY_PROVIDER,
+  JOIN_LINK_VAULT,
+  AI_KEY_VAULT,
+]);
 
 /** Besides tests, only these name `findSealed` (the one read that returns the ciphertext). */
 const FIND_SEALED_USERS = new Set([VAULT, ...CREDENTIAL_MODULES]);
 
 /** Besides tests, only these name `stageKeyProvider` (the key that opens every credential). */
-const STAGE_KEY_PROVIDER_USERS = new Set([VAULT, STAGE_KEY_PROVIDER, JOIN_LINK_VAULT]);
+const STAGE_KEY_PROVIDER_USERS = new Set([
+  VAULT,
+  STAGE_KEY_PROVIDER,
+  JOIN_LINK_VAULT,
+  AI_KEY_VAULT,
+]);
 
 /** secrets.ts hands out decrypted secrets: besides tests, only the sync engine imports it. */
 const SECRETS_IMPORTERS = new Set([SYNC_ENGINE]);

@@ -17,6 +17,8 @@ describe('effectiveScopes', () => {
       'integrations:read',
       'integrations:connect',
       'workspace:read',
+      'whiteboards:read',
+      'whiteboards:write',
     ]);
   });
 
@@ -31,6 +33,8 @@ describe('effectiveScopes', () => {
       'integrations:connect',
       'workspace:read',
       'builder:write',
+      'whiteboards:read',
+      'whiteboards:write',
     ]);
   });
 
@@ -65,6 +69,7 @@ describe('endpointScopes', () => {
       'read',
       'integrations:read',
       'workspace:read',
+      'whiteboards:read',
     ]);
   });
 

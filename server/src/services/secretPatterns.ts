@@ -7,6 +7,7 @@
 export type SecretKind =
   | 'clickup_token'
   | 'linear_key'
+  | 'openrouter_key'
   | 'atlassian_token'
   | 'slack_token'
   | 'github_token'
@@ -28,6 +29,7 @@ interface ValuePattern {
 const VALUE_PATTERNS: readonly ValuePattern[] = [
   { kind: 'clickup_token', re: /\bpk_[A-Za-z0-9_]{16,}/g },
   { kind: 'linear_key', re: /\blin_api_[A-Za-z0-9]{16,}/g },
+  { kind: 'openrouter_key', re: /\bsk-or-[A-Za-z0-9_-]{16,}/g },
   { kind: 'atlassian_token', re: /\bATATT[A-Za-z0-9_\-=]{16,}/g },
   { kind: 'slack_token', re: /\b(?:xox[abposr]-[A-Za-z0-9-]{10,}|xoxe[.-][A-Za-z0-9.-]{10,})/g },
   { kind: 'github_token', re: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g },

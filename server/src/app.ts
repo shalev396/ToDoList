@@ -6,10 +6,14 @@ import {
   verifyCognitoToken,
   privateLimiter,
   privateUserLimiter,
+  boardLimiter,
+  boardUserLimiter,
   loadCognitoUser,
   requestMemo,
 } from './middlewares/index.js';
 import { publicRouter, privateRouter } from './routes/index.js';
+import { streamRouter } from './routes/stream.js';
+import { whiteboardsRouter } from './routes/private/whiteboards.js';
 import { mcpOAuthRouter, wellKnownRouter } from './routes/mcpOAuth.js';
 import { mcpBodyErrors, mcpRouter } from './mcp/index.js';
 import { installConsoleRedaction } from './services/logger.js';
@@ -33,6 +37,11 @@ const parseBody: RequestHandler[] = [
   express.urlencoded({ extended: true }),
   defaultBody,
 ];
+
+/** Whiteboards: handwriting and a document's text are larger than other bodies. */
+const parseBoardBody: RequestHandler[] = [express.json({ limit: '4mb' }), defaultBody];
+/** `/api/private` when what follows is a whiteboard path. */
+const WHITEBOARDS = /^\/api\/private(?=\/workspaces\/[^/]+\/whiteboards(?:\/|$))/;
 
 /**
  * The whole API as one Express app — served by the single Lambda (lambda.ts) and by the
@@ -63,6 +72,18 @@ export function createApp(): Express {
   app.use(responseFormatter);
 
   app.use('/api/public', parseBody, publicRouter);
+  // The tutor's answers, streamed. On a stage CloudFront sends these to the streaming function.
+  app.use('/api/stream', streamRouter);
+  // Whiteboards: the same checks, with their own budget and body size.
+  app.use(
+    WHITEBOARDS,
+    boardLimiter,
+    verifyCognitoToken,
+    boardUserLimiter,
+    loadCognitoUser,
+    parseBoardBody,
+    whiteboardsRouter,
+  );
   // The per-token limit → the token check → the per-user limit → the user's row: an over-budget
   // caller costs no database read.
   app.use(

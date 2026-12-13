@@ -22,6 +22,7 @@ import { INTEGRATION_TOOLS } from './tools/integrations/index.js';
 import { ITEM_TOOLS } from './tools/items/index.js';
 import { READ_TOOLS } from './tools/read/index.js';
 import { SYNC_TOOLS } from './tools/sync/index.js';
+import { WHITEBOARD_TOOLS } from './tools/whiteboards/index.js';
 import { WORKSPACE_TOOLS } from './tools/workspace/index.js';
 
 export {
@@ -63,6 +64,7 @@ export const TOOLS: readonly ToolDef[] = catalog([
   ...INTEGRATION_TOOLS,
   ...WORKSPACE_TOOLS,
   ...BUILDER_TOOLS,
+  ...WHITEBOARD_TOOLS,
 ]);
 
 export function toolAccess(tool: ToolDef): ToolAccess {

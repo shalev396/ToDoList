@@ -57,6 +57,7 @@ for (const stage of STAGES) {
         'PrivateRoute',
         'Function',
         'FunctionRole',
+        'StreamFunction',
         'FunctionRoleDefaultPolicy',
         'LogGroup',
         'UserPool',
@@ -127,6 +128,8 @@ for (const stage of STAGES) {
         'CodebaseLayer',
         'LogGroup',
         'FunctionRole',
+        'StreamLogGroup',
+        'StreamFunctionFunctionUrl',
         'Rule',
       ]);
       assert.deepEqual(groups['Storage']?.Members, [
@@ -154,7 +157,7 @@ for (const stage of STAGES) {
           .filter(([, r]) => r.Type === 'AWS::Lambda::Function' || r.Type === 'AWS::IAM::Role')
           .map(([name]) => name)
           .sort(),
-        ['Function', 'FunctionRole'],
+        ['Function', 'FunctionRole', 'StreamFunction'],
       );
     });
 

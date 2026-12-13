@@ -17,6 +17,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import type { ItemUpsert } from '../../models/definitions/Item.js';
 import { startApiHarness, type ApiHarness, type ApiResponse } from '../../testing/apiHarness.js';
 import { MANIFEST, type Ctx, type Entry } from './manifest.js';
+import { OPENROUTER_KEY } from './seed.js';
 import {
   CLICKUP_CREDENTIAL,
   SERVICE_ACCOUNT_CREDENTIAL,
@@ -324,6 +325,32 @@ before(async () => {
       role: 'viewer',
     }),
   );
+  // A's whiteboard and the name of A's tutor key: whiteboards are their owner's alone.
+  const { setOpenRouterForTests } = await import('../../classes/ai/openRouter.js');
+  setOpenRouterForTests(() => Promise.resolve(new Response('{}')));
+  await asA('PUT', `${base}/ai-key`, {
+    key: OPENROUTER_KEY,
+    name: mark('tutor key name', `Study ${MARK}`),
+    model: 'google/gemini-3.8-flash',
+  });
+  const whiteboard = dataOf(
+    await asA('POST', `${base}/whiteboards`, { title: mark('whiteboard title', `Exam ${MARK}`) }),
+  );
+  const whiteboardPageId = (whiteboard['pages'] as { id: string }[])[0]?.id ?? '';
+  await asA('POST', `${base}/whiteboards/${whiteboard['id'] as string}/shapes`, {
+    upsert: [
+      {
+        pageId: whiteboardPageId,
+        shape: {
+          op: 'write',
+          id: 'a-note',
+          x: 80,
+          y: 80,
+          text: mark('whiteboard text', `Limits ${MARK}`),
+        },
+      },
+    ],
+  });
   const inviteUrl = invite['inviteUrl'] as string;
   const key = dataOf(await asA('POST', `${base}/agent-keys`, { name: 'A key', scopes: ['read'] }));
   const throwaway = dataOf(await asA('POST', `${P}/workspaces`, { name: 'A elsewhere' }));
@@ -335,6 +362,7 @@ before(async () => {
     travel: { placeId: travelPlaceId, ruleId: travelRule['id'] as string, legId: travelLegId },
     dashboardId: dashboard['id'] as string,
     dashboardVersion: written['version'] as number,
+    whiteboard: { id: whiteboard['id'] as string, pageId: whiteboardPageId },
     viewId: view['id'] as string,
     topicId: (topic['topic'] as { id: string }).id,
     inviteId: (invite['invite'] as { id: string }).id,
@@ -442,6 +470,18 @@ function toolFixtures(expectedVersion: number): Record<string, Record<string, un
     workspace_get: [{}],
     workspace_list_members: [{}],
     audit_log_query: [{}, { limit: 100 }],
+    list_whiteboards: [{}],
+    get_whiteboard: [{ id: ctx.whiteboard.id }],
+    create_whiteboard: [{ title: 'B whiteboard' }],
+    draw_on_whiteboard: [
+      {
+        id: ctx.whiteboard.id,
+        pageId: ctx.whiteboard.pageId,
+        shapes: [{ op: 'write', id: 'b-note', x: 80, y: 80, text: 'B was here' }],
+      },
+    ],
+    erase_from_whiteboard: [{ id: ctx.whiteboard.id, shapeIds: ['a-note'] }],
+    search_whiteboard_sources: [{ id: ctx.whiteboard.id, question: 'limits' }],
     builder_list_dashboards: [{}],
     builder_get_dashboard: [{ dashboardId }],
     builder_list_block_types: [{}],

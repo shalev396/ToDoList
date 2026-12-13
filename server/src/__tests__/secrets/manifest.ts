@@ -8,6 +8,7 @@
  */
 
 import { FAKE_COGNITO_PASSWORD } from '../../testing/fakeCognito.js';
+import { OPENROUTER_KEY } from './seed.js';
 
 /** What the suite created before the manifest runs. */
 export interface Ctx {
@@ -26,6 +27,7 @@ export interface Ctx {
   /** Kept current by the runner from every answer about the dashboard. */
   dashboardVersion: number;
   viewId: string;
+  whiteboard: { id: string; pageId: string };
   /** A topic (page) of the main workspace, renamed then deleted by the manifest. */
   topicId: string;
   inviteId: string;
@@ -59,6 +61,7 @@ const W = `${P}/workspaces/:wid`;
 
 const item = (c: Ctx): Record<string, string> => ({ id: c.itemId });
 const jira = (c: Ctx): Record<string, string> => ({ iid: c.integrations.jira });
+const board = (c: Ctx): Record<string, string> => ({ bid: c.whiteboard.id });
 const dash = (c: Ctx): Record<string, string> => ({ id: c.dashboardId });
 const versioned = (c: Ctx): { expectedVersion: number } => ({
   expectedVersion: c.dashboardVersion,
@@ -350,6 +353,81 @@ export const MANIFEST: readonly Entry[] = [
     expect: [2],
   },
   // Travel: the owner's own. A leg may have gone with the occurrence skipped above (a 409 to edit).
+  // ── whiteboards, and the tutor's key ─────────────────────────────────────
+  { method: 'GET', path: `${W}/whiteboards`, expect: [2] },
+  { method: 'POST', path: `${W}/whiteboards`, body: () => ({ title: 'Limits' }), expect: [2] },
+  { method: 'GET', path: `${W}/whiteboards/:bid`, params: board, expect: [2] },
+  {
+    method: 'PATCH',
+    path: `${W}/whiteboards/:bid`,
+    params: board,
+    body: () => ({ title: 'Derivatives' }),
+    expect: [2],
+  },
+  { method: 'GET', path: `${W}/whiteboards/:bid/changes`, params: board, expect: [2] },
+  {
+    method: 'POST',
+    path: `${W}/whiteboards/:bid/shapes`,
+    params: board,
+    body: (c) => ({
+      upsert: [
+        {
+          pageId: c.whiteboard.pageId,
+          shape: { op: 'write', id: 'secret-note', x: 80, y: 80, text: 'Limits' },
+        },
+      ],
+    }),
+    expect: [2],
+  },
+  {
+    method: 'POST',
+    path: `${W}/whiteboards/:bid/pages`,
+    params: board,
+    expect: [2],
+    noBadInput: true,
+  },
+  {
+    method: 'POST',
+    path: `${W}/whiteboards/:bid/uploads`,
+    params: board,
+    body: () => ({ count: 1, mimeType: 'image/jpeg' }),
+    expect: [2],
+  },
+  // No picture was uploaded under this key.
+  {
+    method: 'POST',
+    path: `${W}/whiteboards/:bid/import`,
+    params: board,
+    body: () => ({
+      title: 'Exam',
+      pages: [{ imageKey: 'boards/none.jpg', width: 100, height: 100, text: '' }],
+    }),
+    expect: [4],
+  },
+  {
+    method: 'POST',
+    path: `${W}/whiteboards/:bid/stop`,
+    params: board,
+    expect: [2],
+    noBadInput: true,
+  },
+  { method: 'GET', path: `${W}/ai-key`, expect: [2] },
+  {
+    method: 'PUT',
+    path: `${W}/ai-key`,
+    body: () => ({
+      key: OPENROUTER_KEY,
+      name: 'Study key',
+      model: 'anthropic/claude-sonnet-5.5',
+    }),
+    expect: [2],
+  },
+  {
+    method: 'PATCH',
+    path: `${W}/ai-key`,
+    body: () => ({ model: 'google/gemini-3.8-flash' }),
+    expect: [2],
+  },
   { method: 'GET', path: `${W}/travel/places`, expect: [2] },
   {
     method: 'POST',
@@ -768,6 +846,28 @@ export const MANIFEST: readonly Entry[] = [
   },
   {
     method: 'DELETE',
+    path: `${W}/whiteboards/:bid/sources/:sid`,
+    params: (c) => ({ ...board(c), sid: 'none' }),
+    expect: [2, 4],
+    noBadInput: true,
+  },
+  {
+    method: 'DELETE',
+    path: `${W}/whiteboards/:bid/pages/:pid`,
+    params: (c) => ({ ...board(c), pid: c.whiteboard.pageId }),
+    expect: [2, 4],
+    noBadInput: true,
+  },
+  {
+    method: 'DELETE',
+    path: `${W}/whiteboards/:bid`,
+    params: board,
+    expect: [2],
+    noBadInput: true,
+  },
+  { method: 'DELETE', path: `${W}/ai-key`, expect: [2], noBadInput: true },
+  {
+    method: 'DELETE',
     path: W,
     as: 'throwaway',
     params: (c) => ({ wid: c.throwawayWid }),
@@ -787,6 +887,11 @@ export const EXEMPT_MOUNTS: readonly { prefix: string; reason: string }[] = [
     prefix: '/api/mcp/oauth',
     reason:
       'MCP sign-in: public OAuth endpoints whose job is to answer codes and tokens (RFC 6749 wire format); mcp/__tests__/oauth.http.test.ts covers them',
+  },
+  {
+    prefix: '/api/stream',
+    reason:
+      'the tutor’s stream, with the ID token in a header of its own; routes/private/tutor.http.test.ts scans it for the key',
   },
   {
     prefix: '/.well-known',

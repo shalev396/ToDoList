@@ -104,11 +104,11 @@ for (const stage of STAGES) {
     const { template, resources } = synth(stage);
     const isProd = stage === 'prod';
 
-    it('creates one function on two layers, with one role and one log group, and no other function or custom resource', () => {
+    it('creates the API and streaming functions on the same two layers and role, and no other function or custom resource', () => {
       template.resourceCountIs('AWS::Lambda::LayerVersion', 2);
-      template.resourceCountIs('AWS::Lambda::Function', 1);
+      template.resourceCountIs('AWS::Lambda::Function', 2);
       template.resourceCountIs('AWS::IAM::Role', 1);
-      template.resourceCountIs('AWS::Logs::LogGroup', 1);
+      template.resourceCountIs('AWS::Logs::LogGroup', 2);
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: `todolist-${stage}-api`,
         Runtime: 'nodejs24.x',
@@ -117,11 +117,13 @@ for (const stage of STAGES) {
         // A background sync job runs up to 5 minutes in this function.
         Timeout: 300,
       });
-      const [fn] = Object.values(resources).filter((r) => r.Type === 'AWS::Lambda::Function');
-      const layers = (fn?.Properties?.['Layers'] as { Ref: string }[]).map((l) => l.Ref).sort();
-      assert.equal(layers.length, 2);
-      assert.match(layers[0] ?? '', /^ComputeCodebaseLayer/);
-      assert.match(layers[1] ?? '', /^ComputeDependenciesLayer/);
+      const functions = Object.values(resources).filter((r) => r.Type === 'AWS::Lambda::Function');
+      for (const fn of functions) {
+        const layers = (fn.Properties?.['Layers'] as { Ref: string }[]).map((l) => l.Ref).sort();
+        assert.equal(layers.length, 2);
+        assert.match(layers[0] ?? '', /^ComputeCodebaseLayer/);
+        assert.match(layers[1] ?? '', /^ComputeDependenciesLayer/);
+      }
       template.hasResourceProperties('AWS::Logs::LogGroup', {
         LogGroupName: `/aws/lambda/todolist-${stage}-api`,
       });
@@ -244,7 +246,30 @@ for (const stage of STAGES) {
         },
         WebsiteConfiguration: Match.absent(),
       });
-      template.resourceCountIs('AWS::CloudFront::OriginAccessControl', 1);
+      // The client bucket's and the streaming function's.
+      template.resourceCountIs('AWS::CloudFront::OriginAccessControl', 2);
+    });
+
+    it('streams /api/stream/* from a function URL that only CloudFront may call', () => {
+      template.resourceCountIs('AWS::Lambda::Url', 1);
+      template.hasResourceProperties('AWS::Lambda::Url', {
+        AuthType: 'AWS_IAM',
+        InvokeMode: 'RESPONSE_STREAM',
+      });
+      const paths = distributionConfig(template).CacheBehaviors.map((b) => b['PathPattern']);
+      assert.ok(paths.includes('/api/stream/*'));
+      assert.ok(paths.indexOf('/api/stream/*') < paths.indexOf('/api/*'), 'the first match wins');
+      // Both permissions: since October 2025 a function URL needs InvokeFunction as well.
+      const granted = Object.values(resources).filter(
+        (r) =>
+          r.Type === 'AWS::Lambda::Permission' &&
+          r.Properties?.['Principal'] === 'cloudfront.amazonaws.com',
+      );
+      assert.ok(granted.every((r) => r.Properties?.['SourceArn'] !== undefined));
+      assert.deepEqual(granted.map((r) => r.Properties?.['Action']).sort(), [
+        'lambda:InvokeFunction',
+        'lambda:InvokeFunctionUrl',
+      ]);
     });
 
     it('rewrites SPA routes to /index.html and leaves files alone', () => {
@@ -384,11 +409,11 @@ for (const stage of STAGES) {
 
     it('derives the app-secret name in code: no variable, no value, no ARN', () => {
       assert.equal(appSecretName(stage), `todolist-${stage}-app-secrets`);
-      // The one function: HTTP, maintenance actions and sync jobs share this environment.
+      // The API function (HTTP, maintenance actions, sync jobs) and the streaming one.
       const layered = Object.values(resources).filter(
         (r) => r.Type === 'AWS::Lambda::Function' && r.Properties?.['Layers'] !== undefined,
       );
-      assert.equal(layered.length, 1);
+      assert.equal(layered.length, 2);
       for (const fn of layered) {
         const variables = (fn.Properties?.['Environment'] as { Variables: Record<string, unknown> })
           .Variables;
@@ -479,22 +504,13 @@ for (const stage of STAGES) {
       }
     });
 
-    it('orders SES before Cognito by dependencies: DKIM records, then the distribution, then the user pool', () => {
-      const [distributionId, distribution] = Object.entries(resources).find(
-        ([, r]) => r.Type === 'AWS::CloudFront::Distribution',
-      ) ?? ['', undefined];
+    it('orders SES before Cognito by dependencies: the user pool waits for every DKIM record', () => {
       const dkimRecords = Object.keys(resources).filter((id) => id.startsWith('EmailDkimRecord'));
       assert.equal(dkimRecords.length, 3);
-      assert.deepEqual(
-        (distribution?.DependsOn ?? []).filter((d) => d.startsWith('EmailDkimRecord')).sort(),
-        dkimRecords.sort(),
-        'the distribution waits for every DKIM record',
-      );
       const pool = Object.values(resources).find((r) => r.Type === 'AWS::Cognito::UserPool');
-      assert.ok(distributionId.startsWith('EdgeDistribution'));
-      assert.ok(
-        (pool?.DependsOn ?? []).includes(distributionId),
-        'the user pool waits for the distribution',
+      assert.deepEqual(
+        (pool?.DependsOn ?? []).filter((d) => d.startsWith('EmailDkimRecord')).sort(),
+        dkimRecords.sort(),
       );
       template.hasResourceProperties('AWS::Cognito::UserPool', {
         EmailConfiguration: Match.objectLike({
@@ -555,7 +571,7 @@ for (const stage of STAGES) {
       );
     });
 
-    it('limits the API to media/ and tmp/ in the assets bucket', () => {
+    it('limits the API to media/, tmp/ and boards/ in the assets bucket', () => {
       const statements = Object.values(template.findResources('AWS::IAM::Policy')).flatMap(
         (p) =>
           (p['Properties'] as { PolicyDocument: { Statement: Statement[] } }).PolicyDocument
@@ -574,11 +590,11 @@ for (const stage of STAGES) {
       ]);
       const objectResources = JSON.stringify(objects?.['Resource']);
       const suffixes = [...objectResources.matchAll(/"(\/[^"]*)"/g)].map((m) => m[1]);
-      assert.deepEqual(suffixes, ['/media/*', '/tmp/*']);
+      assert.deepEqual([...suffixes].sort(), ['/boards/*', '/media/*', '/tmp/*']);
 
       const list = s3Statements.find((st) => actionsOf(st).includes('s3:ListBucket'));
       assert.deepEqual(list?.['Condition'], {
-        StringLike: { 's3:prefix': ['media', 'media/*', 'tmp', 'tmp/*'] },
+        StringLike: { 's3:prefix': ['media', 'media/*', 'boards', 'boards/*', 'tmp', 'tmp/*'] },
       });
     });
 
@@ -598,6 +614,7 @@ describe('tags', () => {
     'AWS::ApiGatewayV2::Route',
     'AWS::ApiGatewayV2::Authorizer',
     'AWS::Lambda::Permission',
+    'AWS::Lambda::Url',
     'AWS::KMS::Alias',
     'AWS::Lambda::LayerVersion',
     'AWS::CloudFront::OriginAccessControl',

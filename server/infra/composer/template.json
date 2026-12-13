@@ -13,6 +13,7 @@
 					"Certificate",
 					"OriginAccessControl",
 					"SpaRewrite",
+					"Origin2FunctionUrlOriginAccessControl",
 					"Distribution",
 					"AliasRecord"
 				]
@@ -30,6 +31,8 @@
 					"CodebaseLayer",
 					"LogGroup",
 					"FunctionRole",
+					"StreamLogGroup",
+					"StreamFunctionFunctionUrl",
 					"Rule"
 				]
 			},
@@ -843,251 +846,6 @@
 				}
 			}
 		},
-		"Certificate": {
-			"Type": "AWS::CertificateManager::Certificate",
-			"Properties": {
-				"DomainName": "dev.example.com",
-				"DomainValidationOptions": [
-					{
-						"DomainName": "dev.example.com",
-						"HostedZoneId": "Z0000000000000FIXTURE"
-					}
-				],
-				"Tags": [
-					{
-						"Key": "Project",
-						"Value": "todolist"
-					},
-					{
-						"Key": "Stage",
-						"Value": "dev"
-					},
-					{
-						"Key": "composer:used-by",
-						"Value": {
-							"Ref": "Distribution"
-						}
-					}
-				],
-				"ValidationMethod": "DNS"
-			}
-		},
-		"OriginAccessControl": {
-			"Type": "AWS::CloudFront::OriginAccessControl",
-			"Properties": {
-				"OriginAccessControlConfig": {
-					"Name": "todolistdevEdgeOriginAccessControl527E22ED",
-					"OriginAccessControlOriginType": "s3",
-					"SigningBehavior": "always",
-					"SigningProtocol": "sigv4",
-					"Description": {
-						"Fn::Sub": "Used by ${Distribution}"
-					}
-				}
-			}
-		},
-		"SpaRewrite": {
-			"Type": "AWS::CloudFront::Function",
-			"Properties": {
-				"AutoPublish": true,
-				"FunctionConfig": {
-					"Comment": "todolist-dev-spa-rewrite",
-					"Runtime": "cloudfront-js-2.0"
-				},
-				"Name": "todolist-dev-spa-rewrite",
-				"Tags": [
-					{
-						"Key": "Project",
-						"Value": "todolist"
-					},
-					{
-						"Key": "Stage",
-						"Value": "dev"
-					}
-				]
-			}
-		},
-		"Distribution": {
-			"Type": "AWS::CloudFront::Distribution",
-			"Properties": {
-				"DistributionConfig": {
-					"Aliases": [
-						"dev.example.com"
-					],
-					"CacheBehaviors": [
-						{
-							"AllowedMethods": [
-								"GET",
-								"HEAD",
-								"OPTIONS",
-								"PUT",
-								"PATCH",
-								"POST",
-								"DELETE"
-							],
-							"CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
-							"Compress": true,
-							"OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
-							"PathPattern": "/api/*",
-							"TargetOriginId": "todolistdevEdgeDistributionOrigin20C9B328F",
-							"ViewerProtocolPolicy": "redirect-to-https"
-						},
-						{
-							"AllowedMethods": [
-								"GET",
-								"HEAD",
-								"OPTIONS",
-								"PUT",
-								"PATCH",
-								"POST",
-								"DELETE"
-							],
-							"CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
-							"Compress": true,
-							"OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
-							"PathPattern": "/.well-known/oauth-*",
-							"TargetOriginId": "todolistdevEdgeDistributionOrigin20C9B328F",
-							"ViewerProtocolPolicy": "redirect-to-https"
-						},
-						{
-							"CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
-							"Compress": true,
-							"OriginRequestPolicyId": "88a5eaf4-2fd4-4709-b370-b4c650ea3fcf",
-							"PathPattern": "/media/*",
-							"ResponseHeadersPolicyId": "67f7725c-6f97-4210-82d7-5512b31e9d03",
-							"TargetOriginId": "todolistdevEdgeDistributionOrigin3A1D2ACF1",
-							"ViewerProtocolPolicy": "redirect-to-https"
-						}
-					],
-					"Comment": "TodoList dev",
-					"DefaultCacheBehavior": {
-						"CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
-						"Compress": true,
-						"FunctionAssociations": [
-							{
-								"EventType": "viewer-request",
-								"FunctionARN": {
-									"Fn::GetAtt": [
-										"SpaRewrite",
-										"FunctionARN"
-									]
-								}
-							}
-						],
-						"ResponseHeadersPolicyId": "67f7725c-6f97-4210-82d7-5512b31e9d03",
-						"TargetOriginId": "todolistdevEdgeDistributionOrigin1DAC7E1E6",
-						"ViewerProtocolPolicy": "redirect-to-https"
-					},
-					"DefaultRootObject": "index.html",
-					"Enabled": true,
-					"HttpVersion": "http2and3",
-					"IPV6Enabled": true,
-					"Origins": [
-						{
-							"DomainName": {
-								"Fn::GetAtt": [
-									"ClientBucket",
-									"RegionalDomainName"
-								]
-							},
-							"Id": "todolistdevEdgeDistributionOrigin1DAC7E1E6",
-							"OriginAccessControlId": {
-								"Fn::GetAtt": [
-									"OriginAccessControl",
-									"Id"
-								]
-							},
-							"S3OriginConfig": {
-								"OriginAccessIdentity": ""
-							}
-						},
-						{
-							"CustomOriginConfig": {
-								"OriginProtocolPolicy": "https-only",
-								"OriginSSLProtocols": [
-									"TLSv1.2"
-								]
-							},
-							"DomainName": {
-								"Fn::Join": [
-									"",
-									[
-										{
-											"Ref": "HttpApi"
-										},
-										".execute-api.us-east-1.",
-										{
-											"Ref": "AWS::URLSuffix"
-										}
-									]
-								]
-							},
-							"Id": "todolistdevEdgeDistributionOrigin20C9B328F"
-						},
-						{
-							"DomainName": {
-								"Fn::GetAtt": [
-									"AssetsBucket",
-									"RegionalDomainName"
-								]
-							},
-							"Id": "todolistdevEdgeDistributionOrigin3A1D2ACF1",
-							"OriginAccessControlId": {
-								"Fn::GetAtt": [
-									"OriginAccessControl",
-									"Id"
-								]
-							},
-							"S3OriginConfig": {
-								"OriginAccessIdentity": ""
-							}
-						}
-					],
-					"ViewerCertificate": {
-						"AcmCertificateArn": {
-							"Ref": "Certificate"
-						},
-						"MinimumProtocolVersion": "TLSv1.2_2021",
-						"SslSupportMethod": "sni-only"
-					}
-				},
-				"Tags": [
-					{
-						"Key": "Project",
-						"Value": "todolist"
-					},
-					{
-						"Key": "Stage",
-						"Value": "dev"
-					}
-				]
-			}
-		},
-		"AliasRecord": {
-			"Type": "AWS::Route53::RecordSet",
-			"Properties": {
-				"AliasTarget": {
-					"DNSName": {
-						"Fn::GetAtt": [
-							"Distribution",
-							"DomainName"
-						]
-					},
-					"HostedZoneId": {
-						"Fn::FindInMap": [
-							"AWSCloudFrontPartitionHostedZoneIdMap",
-							{
-								"Ref": "AWS::Partition"
-							},
-							"zoneId"
-						]
-					}
-				},
-				"HostedZoneId": "Z0000000000000FIXTURE",
-				"Name": "dev.example.com.",
-				"Type": "A"
-			}
-		},
 		"UserPool": {
 			"Type": "AWS::Cognito::UserPool",
 			"Properties": {
@@ -1242,6 +1000,20 @@
 													"Arn"
 												]
 											},
+											"/boards/*"
+										]
+									]
+								},
+								{
+									"Fn::Join": [
+										"",
+										[
+											{
+												"Fn::GetAtt": [
+													"AssetsBucket",
+													"Arn"
+												]
+											},
 											"/media/*"
 										]
 									]
@@ -1269,6 +1041,8 @@
 									"s3:prefix": [
 										"media",
 										"media/*",
+										"boards",
+										"boards/*",
 										"tmp",
 										"tmp/*"
 									]
@@ -1391,6 +1165,475 @@
 						"Value": "dev"
 					}
 				]
+			}
+		},
+		"StreamLogGroup": {
+			"Type": "AWS::Logs::LogGroup",
+			"Properties": {
+				"LogGroupName": "/aws/lambda/todolist-dev-stream",
+				"Tags": [
+					{
+						"Key": "Project",
+						"Value": "todolist"
+					},
+					{
+						"Key": "Stage",
+						"Value": "dev"
+					}
+				]
+			}
+		},
+		"StreamFunction": {
+			"Type": "AWS::Lambda::Function",
+			"Properties": {
+				"Environment": {
+					"Variables": {
+						"ENV": "dev",
+						"DOMAIN_NAME": "dev.example.com",
+						"DATABASE_URL": {
+							"Ref": "DatabaseUrl"
+						},
+						"S3_ASSETS_BUCKET_NAME": {
+							"Ref": "AssetsBucket"
+						},
+						"COGNITO_USER_POOL_ID": {
+							"Ref": "UserPool"
+						},
+						"COGNITO_CLIENT_ID": {
+							"Ref": "UserPoolClient"
+						},
+						"KMS_KEY_ID": {
+							"Ref": "CredentialsKey"
+						},
+						"NODE_OPTIONS": "--enable-source-maps"
+					}
+				},
+				"FunctionName": "todolist-dev-stream",
+				"Handler": "stream.handler",
+				"Layers": [
+					{
+						"Ref": "CodebaseLayer"
+					},
+					{
+						"Ref": "DependenciesLayer"
+					}
+				],
+				"LoggingConfig": {
+					"LogGroup": {
+						"Ref": "StreamLogGroup"
+					}
+				},
+				"Role": {
+					"Fn::GetAtt": [
+						"FunctionRole",
+						"Arn"
+					]
+				},
+				"Runtime": "nodejs24.x",
+				"Tags": [
+					{
+						"Key": "Project",
+						"Value": "todolist"
+					},
+					{
+						"Key": "Stage",
+						"Value": "dev"
+					}
+				]
+			}
+		},
+		"StreamFunctionFunctionUrl": {
+			"Type": "AWS::Lambda::Url",
+			"Properties": {
+				"AuthType": "AWS_IAM",
+				"InvokeMode": "RESPONSE_STREAM",
+				"TargetFunctionArn": {
+					"Fn::GetAtt": [
+						"StreamFunction",
+						"Arn"
+					]
+				},
+				"Tags": [
+					{
+						"Key": "composer:used-by",
+						"Value": {
+							"Ref": "Distribution"
+						}
+					}
+				]
+			}
+		},
+		"Certificate": {
+			"Type": "AWS::CertificateManager::Certificate",
+			"Properties": {
+				"DomainName": "dev.example.com",
+				"DomainValidationOptions": [
+					{
+						"DomainName": "dev.example.com",
+						"HostedZoneId": "Z0000000000000FIXTURE"
+					}
+				],
+				"Tags": [
+					{
+						"Key": "Project",
+						"Value": "todolist"
+					},
+					{
+						"Key": "Stage",
+						"Value": "dev"
+					},
+					{
+						"Key": "composer:used-by",
+						"Value": {
+							"Ref": "Distribution"
+						}
+					}
+				],
+				"ValidationMethod": "DNS"
+			}
+		},
+		"OriginAccessControl": {
+			"Type": "AWS::CloudFront::OriginAccessControl",
+			"Properties": {
+				"OriginAccessControlConfig": {
+					"Name": "todolistdevEdgeOriginAccessControl527E22ED",
+					"OriginAccessControlOriginType": "s3",
+					"SigningBehavior": "always",
+					"SigningProtocol": "sigv4",
+					"Description": {
+						"Fn::Sub": "Used by ${Distribution}"
+					}
+				}
+			}
+		},
+		"SpaRewrite": {
+			"Type": "AWS::CloudFront::Function",
+			"Properties": {
+				"AutoPublish": true,
+				"FunctionConfig": {
+					"Comment": "todolist-dev-spa-rewrite",
+					"Runtime": "cloudfront-js-2.0"
+				},
+				"Name": "todolist-dev-spa-rewrite",
+				"Tags": [
+					{
+						"Key": "Project",
+						"Value": "todolist"
+					},
+					{
+						"Key": "Stage",
+						"Value": "dev"
+					}
+				]
+			}
+		},
+		"Origin2FunctionUrlOriginAccessControl": {
+			"Type": "AWS::CloudFront::OriginAccessControl",
+			"Properties": {
+				"OriginAccessControlConfig": {
+					"Name": "todolistdevEdgeDistributionOnctionUrlOriginAccessControlD32DD070",
+					"OriginAccessControlOriginType": "lambda",
+					"SigningBehavior": "always",
+					"SigningProtocol": "sigv4",
+					"Description": {
+						"Fn::Sub": "Used by ${Distribution}"
+					}
+				}
+			}
+		},
+		"Origin2StreamPermission": {
+			"Type": "AWS::Lambda::Permission",
+			"Properties": {
+				"Action": "lambda:InvokeFunctionUrl",
+				"FunctionName": {
+					"Fn::GetAtt": [
+						"StreamFunctionFunctionUrl",
+						"FunctionArn"
+					]
+				},
+				"Principal": "cloudfront.amazonaws.com",
+				"SourceArn": {
+					"Fn::Join": [
+						"",
+						[
+							"arn:",
+							{
+								"Ref": "AWS::Partition"
+							},
+							":cloudfront::",
+							{
+								"Ref": "AWS::AccountId"
+							},
+							":distribution/",
+							{
+								"Ref": "Distribution"
+							}
+						]
+					]
+				}
+			}
+		},
+		"DistributionOrigin2StreamPermission": {
+			"Type": "AWS::Lambda::Permission",
+			"Properties": {
+				"Action": "lambda:InvokeFunction",
+				"FunctionName": {
+					"Fn::GetAtt": [
+						"StreamFunctionFunctionUrl",
+						"FunctionArn"
+					]
+				},
+				"InvokedViaFunctionUrl": true,
+				"Principal": "cloudfront.amazonaws.com",
+				"SourceArn": {
+					"Fn::Join": [
+						"",
+						[
+							"arn:",
+							{
+								"Ref": "AWS::Partition"
+							},
+							":cloudfront::",
+							{
+								"Ref": "AWS::AccountId"
+							},
+							":distribution/",
+							{
+								"Ref": "Distribution"
+							}
+						]
+					]
+				}
+			}
+		},
+		"Distribution": {
+			"Type": "AWS::CloudFront::Distribution",
+			"Properties": {
+				"DistributionConfig": {
+					"Aliases": [
+						"dev.example.com"
+					],
+					"CacheBehaviors": [
+						{
+							"AllowedMethods": [
+								"GET",
+								"HEAD",
+								"OPTIONS",
+								"PUT",
+								"PATCH",
+								"POST",
+								"DELETE"
+							],
+							"CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+							"Compress": true,
+							"OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+							"PathPattern": "/api/stream/*",
+							"TargetOriginId": "todolistdevEdgeDistributionOrigin20C9B328F",
+							"ViewerProtocolPolicy": "redirect-to-https"
+						},
+						{
+							"AllowedMethods": [
+								"GET",
+								"HEAD",
+								"OPTIONS",
+								"PUT",
+								"PATCH",
+								"POST",
+								"DELETE"
+							],
+							"CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+							"Compress": true,
+							"OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+							"PathPattern": "/api/*",
+							"TargetOriginId": "todolistdevEdgeDistributionOrigin3A1D2ACF1",
+							"ViewerProtocolPolicy": "redirect-to-https"
+						},
+						{
+							"AllowedMethods": [
+								"GET",
+								"HEAD",
+								"OPTIONS",
+								"PUT",
+								"PATCH",
+								"POST",
+								"DELETE"
+							],
+							"CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+							"Compress": true,
+							"OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+							"PathPattern": "/.well-known/oauth-*",
+							"TargetOriginId": "todolistdevEdgeDistributionOrigin3A1D2ACF1",
+							"ViewerProtocolPolicy": "redirect-to-https"
+						},
+						{
+							"CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+							"Compress": true,
+							"OriginRequestPolicyId": "88a5eaf4-2fd4-4709-b370-b4c650ea3fcf",
+							"PathPattern": "/media/*",
+							"ResponseHeadersPolicyId": "67f7725c-6f97-4210-82d7-5512b31e9d03",
+							"TargetOriginId": "todolistdevEdgeDistributionOrigin4363A6FCE",
+							"ViewerProtocolPolicy": "redirect-to-https"
+						}
+					],
+					"Comment": "TodoList dev",
+					"DefaultCacheBehavior": {
+						"CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+						"Compress": true,
+						"FunctionAssociations": [
+							{
+								"EventType": "viewer-request",
+								"FunctionARN": {
+									"Fn::GetAtt": [
+										"SpaRewrite",
+										"FunctionARN"
+									]
+								}
+							}
+						],
+						"ResponseHeadersPolicyId": "67f7725c-6f97-4210-82d7-5512b31e9d03",
+						"TargetOriginId": "todolistdevEdgeDistributionOrigin1DAC7E1E6",
+						"ViewerProtocolPolicy": "redirect-to-https"
+					},
+					"DefaultRootObject": "index.html",
+					"Enabled": true,
+					"HttpVersion": "http2and3",
+					"IPV6Enabled": true,
+					"Origins": [
+						{
+							"DomainName": {
+								"Fn::GetAtt": [
+									"ClientBucket",
+									"RegionalDomainName"
+								]
+							},
+							"Id": "todolistdevEdgeDistributionOrigin1DAC7E1E6",
+							"OriginAccessControlId": {
+								"Fn::GetAtt": [
+									"OriginAccessControl",
+									"Id"
+								]
+							},
+							"S3OriginConfig": {
+								"OriginAccessIdentity": ""
+							}
+						},
+						{
+							"CustomOriginConfig": {
+								"OriginProtocolPolicy": "https-only",
+								"OriginReadTimeout": 60,
+								"OriginSSLProtocols": [
+									"TLSv1.2"
+								]
+							},
+							"DomainName": {
+								"Fn::Select": [
+									2,
+									{
+										"Fn::Split": [
+											"/",
+											{
+												"Fn::GetAtt": [
+													"StreamFunctionFunctionUrl",
+													"FunctionUrl"
+												]
+											}
+										]
+									}
+								]
+							},
+							"Id": "todolistdevEdgeDistributionOrigin20C9B328F",
+							"OriginAccessControlId": {
+								"Fn::GetAtt": [
+									"Origin2FunctionUrlOriginAccessControl",
+									"Id"
+								]
+							}
+						},
+						{
+							"CustomOriginConfig": {
+								"OriginProtocolPolicy": "https-only",
+								"OriginSSLProtocols": [
+									"TLSv1.2"
+								]
+							},
+							"DomainName": {
+								"Fn::Join": [
+									"",
+									[
+										{
+											"Ref": "HttpApi"
+										},
+										".execute-api.us-east-1.",
+										{
+											"Ref": "AWS::URLSuffix"
+										}
+									]
+								]
+							},
+							"Id": "todolistdevEdgeDistributionOrigin3A1D2ACF1"
+						},
+						{
+							"DomainName": {
+								"Fn::GetAtt": [
+									"AssetsBucket",
+									"RegionalDomainName"
+								]
+							},
+							"Id": "todolistdevEdgeDistributionOrigin4363A6FCE",
+							"OriginAccessControlId": {
+								"Fn::GetAtt": [
+									"OriginAccessControl",
+									"Id"
+								]
+							},
+							"S3OriginConfig": {
+								"OriginAccessIdentity": ""
+							}
+						}
+					],
+					"ViewerCertificate": {
+						"AcmCertificateArn": {
+							"Ref": "Certificate"
+						},
+						"MinimumProtocolVersion": "TLSv1.2_2021",
+						"SslSupportMethod": "sni-only"
+					}
+				},
+				"Tags": [
+					{
+						"Key": "Project",
+						"Value": "todolist"
+					},
+					{
+						"Key": "Stage",
+						"Value": "dev"
+					}
+				]
+			}
+		},
+		"AliasRecord": {
+			"Type": "AWS::Route53::RecordSet",
+			"Properties": {
+				"AliasTarget": {
+					"DNSName": {
+						"Fn::GetAtt": [
+							"Distribution",
+							"DomainName"
+						]
+					},
+					"HostedZoneId": {
+						"Fn::FindInMap": [
+							"AWSCloudFrontPartitionHostedZoneIdMap",
+							{
+								"Ref": "AWS::Partition"
+							},
+							"zoneId"
+						]
+					}
+				},
+				"HostedZoneId": "Z0000000000000FIXTURE",
+				"Name": "dev.example.com.",
+				"Type": "A"
 			}
 		},
 		"Rule": {

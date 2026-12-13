@@ -34,6 +34,8 @@ import {
   TRAVEL_PROFILE_TABLE_NAME,
   type ITravelProfileRepository,
 } from './definitions/TravelProfile.js';
+import { AI_KEY_TABLE_NAME, type IAiKeyRepository } from './definitions/AiKey.js';
+import { WHITEBOARD_TABLE_NAME, type IWhiteboardRepository } from './definitions/Whiteboard.js';
 import { VIEW_TABLE_NAME, type IViewRepository } from './definitions/View.js';
 import { WORKSPACE_TABLE_NAME, type IWorkspaceRepository } from './definitions/Workspace.js';
 import { NotSupportedError } from './errors.js';
@@ -230,6 +232,16 @@ export const getOAuthStateRepository = mongoOnly<IOAuthStateRepository>(
 export const getPlaceRepository = mongoOnly<IPlaceRepository>(
   PLACE_TABLE_NAME,
   async () => (await import('./mongoose/Place.js')).PlaceRepository,
+);
+
+export const getAiKeyRepository = mongoOnly<IAiKeyRepository>(
+  AI_KEY_TABLE_NAME,
+  async () => (await import('./mongoose/AiKey.js')).AiKeyRepository,
+);
+
+export const getWhiteboardRepository = mongoOnly<IWhiteboardRepository>(
+  WHITEBOARD_TABLE_NAME,
+  async () => (await import('./mongoose/Whiteboard.js')).WhiteboardRepository,
 );
 
 export const getTravelRuleRepository = mongoOnly<ITravelRuleRepository>(

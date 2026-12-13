@@ -227,6 +227,42 @@ const MCP_TABLE: readonly Spec[] = [
     destructive: true,
   },
   { name: 'builder_publish', scopes: ['builder:publish'], minRole: 'owner', readOnly: false },
+  {
+    name: 'list_whiteboards',
+    scopes: ['whiteboards:read'],
+    minRole: 'viewer',
+    readOnly: true,
+  },
+  {
+    name: 'get_whiteboard',
+    scopes: ['whiteboards:read'],
+    minRole: 'viewer',
+    readOnly: true,
+  },
+  {
+    name: 'create_whiteboard',
+    scopes: ['whiteboards:write'],
+    minRole: 'viewer',
+    readOnly: false,
+  },
+  {
+    name: 'draw_on_whiteboard',
+    scopes: ['whiteboards:write'],
+    minRole: 'viewer',
+    readOnly: false,
+  },
+  {
+    name: 'erase_from_whiteboard',
+    scopes: ['whiteboards:write'],
+    minRole: 'viewer',
+    readOnly: false,
+  },
+  {
+    name: 'search_whiteboard_sources',
+    scopes: ['whiteboards:read'],
+    minRole: 'viewer',
+    readOnly: true,
+  },
 ];
 
 const FORBIDDEN_WORDS = /token|secret|credential/i;

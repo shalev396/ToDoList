@@ -22,6 +22,7 @@ const EXPECTED: Record<Stage, StageLimits> = {
     mcpRate: 5,
     mcpBurst: 10,
     apiReservedConcurrency: 40,
+    streamReservedConcurrency: 5,
   },
   qa: {
     defaultRate: 20,
@@ -31,6 +32,7 @@ const EXPECTED: Record<Stage, StageLimits> = {
     mcpRate: 5,
     mcpBurst: 10,
     apiReservedConcurrency: 40,
+    streamReservedConcurrency: 5,
   },
   prod: {
     defaultRate: 100,
@@ -40,6 +42,7 @@ const EXPECTED: Record<Stage, StageLimits> = {
     mcpRate: 20,
     mcpBurst: 40,
     apiReservedConcurrency: 55,
+    streamReservedConcurrency: 10,
   },
 };
 
@@ -111,8 +114,12 @@ for (const stage of STAGES) {
       }
     });
 
-    it('reserves concurrency for the one function, shared by HTTP requests and sync jobs', () => {
-      template.resourceCountIs('AWS::Lambda::Function', 1);
+    it('reserves concurrency for the API function (HTTP and sync jobs) and the streaming one', () => {
+      template.resourceCountIs('AWS::Lambda::Function', 2);
+      template.hasResourceProperties('AWS::Lambda::Function', {
+        FunctionName: `todolist-${stage}-stream`,
+        ReservedConcurrentExecutions: want.streamReservedConcurrency,
+      });
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: `todolist-${stage}-api`,
         ReservedConcurrentExecutions: want.apiReservedConcurrency,
@@ -120,7 +127,7 @@ for (const stage of STAGES) {
     });
 
     it('keeps the Atlas connection budget within a small pool per environment', () => {
-      const total = want.apiReservedConcurrency * MAX_POOL_SIZE;
+      const total = (want.apiReservedConcurrency + want.streamReservedConcurrency) * MAX_POOL_SIZE;
       assert.ok(total <= 200, `at most ${String(total)} pooled connections`);
     });
 

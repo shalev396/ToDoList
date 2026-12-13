@@ -3,10 +3,11 @@ import type * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import type * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
-import { Stack } from 'aws-cdk-lib';
+import { Duration, Stack } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import { SERVER_ROOT } from '../../../scripts/paths.js';
 import type { StageConfig } from '../config.js';
@@ -19,6 +20,7 @@ export interface EdgeProps {
   readonly clientBucket: s3.IBucket;
   readonly assetsBucket: s3.IBucket;
   readonly httpApi: apigwv2.IHttpApi;
+  readonly streamUrl: lambda.IFunctionUrl;
 }
 
 /**
@@ -102,6 +104,13 @@ export class Edge extends Construct {
         ],
       },
       additionalBehaviors: {
+        // Before /api/*: the first match wins. A minute of silence ends it; a turn is never that quiet.
+        '/api/stream/*': {
+          ...apiBehavior,
+          origin: origins.FunctionUrlOrigin.withOriginAccessControl(props.streamUrl, {
+            readTimeout: Duration.seconds(60),
+          }),
+        },
         '/api/*': apiBehavior,
         // MCP/OAuth discovery at the root (RFC 8414 / RFC 9728): same origin and settings as /api/*.
         '/.well-known/oauth-*': apiBehavior,

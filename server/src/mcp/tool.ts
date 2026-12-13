@@ -10,7 +10,15 @@ import type { AgentScope, Role } from '../types/domain.js';
 import type { AgentPrincipal } from './auth/principal.js';
 
 /** Toolsets in catalog order (MCP.md §7): tools/list follows it. */
-export const TOOLSETS = ['read', 'items', 'sync', 'integrations', 'workspace', 'builder'] as const;
+export const TOOLSETS = [
+  'read',
+  'items',
+  'sync',
+  'integrations',
+  'workspace',
+  'builder',
+  'whiteboards',
+] as const;
 export type Toolset = (typeof TOOLSETS)[number];
 
 /** Every tool sets all four hints (MCP.md §2: annotations on every tool). */
