@@ -8,6 +8,7 @@ export const app = {
     dashboard: 'לוח בקרה',
     integrations: 'חיבורים',
     templates: 'תבניות',
+    whiteboards: 'לוחות ציור',
     settings: 'הגדרות',
     workspace: 'מרחב עבודה',
     collapse: 'כיווץ סרגל הצד',

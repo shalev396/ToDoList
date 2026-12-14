@@ -4,6 +4,7 @@ import {
   Cable,
   LayoutDashboard,
   LayoutTemplate,
+  NotebookPen,
   Settings,
   type LucideIcon,
 } from 'lucide-react';
@@ -30,7 +31,7 @@ export interface NavEntry {
 export interface Navigation {
   /** Dashboard, then the workspace's topics (its pages). */
   primary: NavEntry[];
-  /** After the divider: Integrations, Templates, and Settings (owners) or Workspace + my role. */
+  /** After the divider: Whiteboards, Integrations, Templates, and Settings (owners) or Workspace + my role. */
   secondary: NavEntry[];
 }
 
@@ -88,6 +89,14 @@ export function buildNavigation({
   return {
     primary,
     secondary: [
+      {
+        id: 'whiteboards',
+        label: t('app.shell.whiteboards'),
+        to: pathTo(ROUTES.WHITEBOARDS, language),
+        icon: NotebookPen,
+        shortcutKey: 'b',
+        matchPrefix: true,
+      },
       {
         id: 'integrations',
         label: t('app.shell.integrations'),

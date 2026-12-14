@@ -12,7 +12,7 @@ import { logger } from '../../services/logger.js';
 import { TUTOR_ACTIONS, type TutorErrorCode, type TutorEvent } from '../../types/ai.js';
 import { DrawShapeSchema, PAGE_HEIGHT, PAGE_WIDTH, ShapeId } from '../../types/whiteboards.js';
 import type { Caller } from '../base/Caller.js';
-import { freeFrom, placedOn } from '../whiteboard/layout.js';
+import { placedOn, roomOn } from '../whiteboard/layout.js';
 import type { Whiteboard } from '../whiteboard/Whiteboard.js';
 import { AiKey } from './AiKey.js';
 import { JsonObjects } from './jsonObjects.js';
@@ -34,6 +34,11 @@ export const TutorTurnBody = z.strictObject({
     .string()
     .max(2_500_000)
     .regex(/^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/, 'a picture as a data URL')
+    .optional(),
+  /** The bands of the page with nothing printed or drawn on them, as the browser sees it. */
+  room: z
+    .array(z.tuple([z.number().min(0).max(10_000), z.number().min(0).max(10_000)]))
+    .max(20)
     .optional(),
   /** What was said before, the oldest first. */
   history: z
@@ -63,7 +68,7 @@ async function messagesFor(board: Whiteboard, input: TutorTurnInput): Promise<Ch
   const placed = placedOn(objects, input.pageId);
   const state = JSON.stringify({
     page: { width: PAGE_WIDTH, height },
-    freeFromY: Math.min(freeFrom(placed), height),
+    room: roomOn(placed, height, input.room),
     onPage: placed.slice(-150),
   });
   const said = input.prompt === '' ? '' : `\n\nThe student: ${input.prompt}`;

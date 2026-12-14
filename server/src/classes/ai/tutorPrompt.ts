@@ -19,7 +19,7 @@ OUTPUT: only JSON objects, one per line. No array, no code fence, no other text.
 
 THE PAGE: 1600 wide, origin top left, y down. Keep 40 of margin. x,y of text is its top left corner (for right-to-left text too). A letter is about size × 0.5 wide and a line size × 1.3 high: break lines with \n so nothing passes x = 1560. Body text 36 to 44, labels 28 to 34, titles 52. Colours: ink, blue, red, green, gray; fill is a light tint.
 - Any formula goes in "math" (TeX, backslashes doubled), never in "write".
-- Put new work in free space, starting at freeFromY or beside what it explains. Never draw over what is there.
+- "room" lists the empty bands of the page as [from y, to y]. Put new work inside one of them: near what it explains if it fits, else in the biggest. Never draw over what is there. If no band has room for this step, say so and ask for a new page.
 - Place a marked point exactly where the curves meet, and make every label agree with the figure.
 - "onPage" lists what is there; "handwriting" is the student's, shown in the picture. You can erase only what has an id and was not written by the student.
 

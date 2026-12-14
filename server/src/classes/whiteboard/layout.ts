@@ -55,3 +55,39 @@ export function placedOn(objects: readonly WhiteboardObjectData[], pageId: strin
 export function freeFrom(placed: readonly Placed[]): number {
   return placed.reduce((y, { box }) => Math.max(y, box.y + box.h), 0) + 40;
 }
+
+/** Shorter than this is no room for a line of work. */
+const ROOM_MIN = 80;
+
+/**
+ * The empty bands to write in, [from y, to y]: as the browser saw the page (print and handwriting
+ * too), less the boxes of what is on it, which the picture may miss (a formula); else all that is
+ * below everything.
+ */
+export function roomOn(
+  placed: readonly Placed[],
+  height: number,
+  seen: readonly (readonly [number, number])[] | undefined,
+): [number, number][] {
+  if (seen === undefined) {
+    const from = freeFrom(placed);
+    return height - from >= ROOM_MIN ? [[from, height - 40]] : [];
+  }
+  const formulas = placed.filter(({ op }) => op === 'math').map(({ box }) => box);
+  return seen
+    .flatMap(([from, to]) => {
+      let bands: [number, number][] = [[from, Math.min(to, height)]];
+      for (const { y, h } of formulas) {
+        bands = bands.flatMap(([a, b]): [number, number][] =>
+          y + h < a || y > b
+            ? [[a, b]]
+            : [
+                [a, y - 16],
+                [y + h + 16, b],
+              ],
+        );
+      }
+      return bands;
+    })
+    .filter(([from, to]) => to - from >= ROOM_MIN);
+}

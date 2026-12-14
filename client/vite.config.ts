@@ -1,11 +1,55 @@
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import path from 'path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { app } from './src/data/app.js';
 
 /** Radix packages imported only by the signed-in app (lazy routes). */
 const APP_ONLY_RADIX = ['react-popover', 'react-tooltip', 'react-switch', 'react-checkbox'];
+
+/** Loaded only with an open whiteboard (lazy). */
+const WHITEBOARD_ONLY = ['katex', 'perfect-freehand', 'pdfjs-dist'];
+
+const PDFJS = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+/** What pdf.js fetches by name, and only for a PDF that needs it: scan decoders, fonts, CMaps. */
+const PDFJS_FOLDERS = ['wasm', 'standard_fonts', 'cmaps'];
+
+/** Serves those files at /pdfjs/<folder>/<file>, in development and in the build. */
+function pdfjsAssets(): Plugin {
+  return {
+    name: 'pdfjs-assets',
+    configureServer(server) {
+      for (const folder of PDFJS_FOLDERS) {
+        server.middlewares.use(`/pdfjs/${folder}`, (req, res, next) => {
+          const file = path.join(PDFJS, folder, path.basename(req.url ?? ''));
+          if (!existsSync(file)) {
+            next();
+            return;
+          }
+          if (file.endsWith('.wasm')) {
+            res.setHeader('Content-Type', 'application/wasm');
+          }
+          if (file.endsWith('.js')) {
+            res.setHeader('Content-Type', 'text/javascript');
+          }
+          res.end(readFileSync(file));
+        });
+      }
+    },
+    generateBundle() {
+      for (const folder of PDFJS_FOLDERS) {
+        for (const name of readdirSync(path.join(PDFJS, folder))) {
+          this.emitFile({
+            type: 'asset',
+            fileName: `pdfjs/${folder}/${name}`,
+            source: readFileSync(path.join(PDFJS, folder, name)),
+          });
+        }
+      }
+    },
+  };
+}
 
 /** The dashboard grid, the block editor and what only they use: they load lazily with the dashboard. */
 const DASHBOARD_ONLY = [
@@ -52,6 +96,7 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      pdfjsAssets(),
       {
         name: 'html-base-url',
         transformIndexHtml(html) {
@@ -88,6 +133,9 @@ export default defineConfig(() => {
               }
               // Left to Rollup, the grid goes into the dashboard pages' lazy chunk.
               if (DASHBOARD_ONLY.some((name) => id.includes(`/node_modules/${name}/`))) {
+                return undefined;
+              }
+              if (WHITEBOARD_ONLY.some((name) => id.includes(`/node_modules/${name}/`))) {
                 return undefined;
               }
               // Redux

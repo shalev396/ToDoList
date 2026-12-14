@@ -38,6 +38,8 @@ let tokenB = '';
 let userA = '';
 let userB = '';
 let ctx: Ctx;
+/** B's own whiteboard, so that the tools that read one answer B. */
+let ownWhiteboardId = '';
 /** Values of A's that B must never receive, by what they are (reports name the kind only). */
 const markers: { kind: string; value: string }[] = [];
 /** Every answer B got: REST bodies and MCP results. */
@@ -471,7 +473,7 @@ function toolFixtures(expectedVersion: number): Record<string, Record<string, un
     workspace_list_members: [{}],
     audit_log_query: [{}, { limit: 100 }],
     list_whiteboards: [{}],
-    get_whiteboard: [{ id: ctx.whiteboard.id }],
+    get_whiteboard: [{ id: ctx.whiteboard.id }, { id: ownWhiteboardId }],
     create_whiteboard: [{ title: 'B whiteboard' }],
     draw_on_whiteboard: [
       {
@@ -481,7 +483,10 @@ function toolFixtures(expectedVersion: number): Record<string, Record<string, un
       },
     ],
     erase_from_whiteboard: [{ id: ctx.whiteboard.id, shapeIds: ['a-note'] }],
-    search_whiteboard_sources: [{ id: ctx.whiteboard.id, question: 'limits' }],
+    search_whiteboard_sources: [
+      { id: ctx.whiteboard.id, question: 'limits' },
+      { id: ownWhiteboardId, question: 'limits' },
+    ],
     builder_list_dashboards: [{}],
     builder_get_dashboard: [{ dashboardId }],
     builder_list_block_types: [{}],
@@ -617,11 +622,17 @@ describe('two users: B never receives A’s integration details or unshared data
         'integrations:connect',
         'workspace:read',
         'builder:write',
+        'whiteboards:read',
+        'whiteboards:write',
       ],
     });
     const transport = new StreamableHTTPClientTransport(new URL(`${api.baseUrl}/api/mcp`), {
       requestInit: { headers: { authorization: `Bearer ${key.raw}` } },
     });
+    const own = await asB('POST', `${P}/workspaces/${ctx.wid}/whiteboards`, 'POST whiteboards', {
+      title: 'B board',
+    });
+    ownWhiteboardId = (own.body?.['data'] as { id: string }).id;
     mcp = new Client({ name: 'two-users', version: '1.0.0' });
     await mcp.connect(transport);
     const { tools } = await mcp.listTools();

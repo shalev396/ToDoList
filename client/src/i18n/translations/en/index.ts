@@ -29,6 +29,7 @@ import { pageVars, views } from './views.js';
 import { colours } from './colours.js';
 import { scheduled } from './scheduled.js';
 import { travel } from './travel.js';
+import { aiKey, whiteboards } from './whiteboards.js';
 
 export const en = {
   ...common,
@@ -66,4 +67,6 @@ export const en = {
   colours,
   scheduled,
   travel,
+  whiteboards,
+  aiKey,
 };

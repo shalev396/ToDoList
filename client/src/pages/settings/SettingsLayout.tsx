@@ -8,7 +8,7 @@ import { pathTo, ROUTES } from '@/router/routes';
 import { PageContainer, PageHeader } from '@/features/shell/PageHeader';
 import { useCurrentWorkspace } from '@/features/workspaces/useCurrentWorkspace';
 
-/** General | Members | Agent keys | Travel (editors and owners: it is their own), under the title. */
+/** General | Members | Agent keys | AI tutor | Travel (editors and owners: it is their own), under the title. */
 function SettingsTabs() {
   const { t } = useTranslation();
   const { language } = useLanguage();
@@ -18,6 +18,7 @@ function SettingsTabs() {
     { to: pathTo(ROUTES.SETTINGS, language), label: t('settings.tabs.general') },
     { to: pathTo(ROUTES.MEMBERS, language), label: t('settings.tabs.members') },
     { to: pathTo(ROUTES.AGENT_KEYS, language), label: t('settings.tabs.agentKeys') },
+    { to: pathTo(ROUTES.AI, language), label: t('aiKey.tab') },
     ...(role === 'owner' || role === 'editor'
       ? [{ to: pathTo(ROUTES.TRAVEL, language), label: t('travel.tab') }]
       : []),
