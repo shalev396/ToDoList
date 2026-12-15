@@ -34,6 +34,8 @@ const GLOBAL_METHODS = new Set([
   'AgentKeyRepository.rotateGrant',
   // The public OAuth callback knows the state only: its hash is the key (like an invite token).
   'OAuthStateRepository.findByStateHash',
+  // The same, for Notability's callback: single use.
+  'NotabilityLinkRepository.claim',
   // The purge job (jobs/purge.ts) is maintenance over every workspace.
   'ItemRepository.purgeDeletedBefore',
   'ContainerRepository.purgeDeletedBefore',
@@ -60,8 +62,14 @@ const NOT_WORKSPACE_SCOPED = new Set([
   'McpAuthRequestRepository',
 ]);
 
-/** Workspaces are the scope itself: there `id` is the workspace id. */
-const SCOPE_PARAMETER: Partial<Record<string, string>> = { WorkspaceRepository: 'id' };
+/**
+ * Workspaces are the scope itself: there `id` is the workspace id. Whiteboards take a narrower one:
+ * `scope` is BoardScope, the workspace and the member who owns the board.
+ */
+const SCOPE_PARAMETER: Partial<Record<string, string>> = {
+  WorkspaceRepository: 'id',
+  WhiteboardRepository: 'scope',
+};
 
 type Repository = Record<string, unknown>;
 
@@ -102,9 +110,9 @@ after(async () => {
 });
 
 describe('workspace scope: static scan of the repositories', () => {
-  it('finds a repository for each of the 21 workspace collections', () => {
+  it('finds a repository for each of the 24 workspace collections', () => {
     const scoped = [...repositories.keys()].filter((name) => !NOT_WORKSPACE_SCOPED.has(name));
-    assert.equal(scoped.length, 21, scoped.join(', '));
+    assert.equal(scoped.length, 24, scoped.join(', '));
   });
 
   it('every method takes workspaceId first, except the listed global lookups', () => {
@@ -115,7 +123,9 @@ describe('workspace scope: static scan of the repositories', () => {
         if (typeof fn !== 'function' || GLOBAL_METHODS.has(`${name}.${method}`)) continue;
         const first = firstParameterName(fn as (...args: never[]) => unknown);
         const expected = SCOPE_PARAMETER[name] ?? 'workspaceId';
-        if (first !== expected) offenders.push(`${name}.${method}(${first})`);
+        // The boards of a member who left, or of a workspace that is gone, take the workspace.
+        if (first !== expected && first !== 'workspaceId')
+          offenders.push(`${name}.${method}(${first})`);
       }
     }
     assert.deepEqual(offenders, []);

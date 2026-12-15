@@ -11,6 +11,7 @@ import { Email } from './constructs/email.js';
 import { Kms } from './constructs/kms.js';
 import { HourlySync } from './constructs/schedule.js';
 import { Storage } from './constructs/storage.js';
+import { StreamApi } from './constructs/stream-api.js';
 
 export interface TodoListStackProps extends StackProps {
   readonly config: StageConfig;
@@ -61,22 +62,13 @@ export class TodoListStack extends Stack {
     const kms = new Kms(this, 'Kms', config);
     const api = new Api(this, 'Api', config);
 
-    const edge = new Edge(this, 'Edge', {
-      config,
-      zone,
-      clientBucket: storage.clientBucket,
-      assetsBucket: storage.assetsBucket,
-      httpApi: api.httpApi,
-    });
-
-    // SES before Cognito, by dependencies alone (no wait function): the DKIM records first, then
-    // the distribution (slow to create), then the user pool. If SES has not verified the domain by
-    // then, the first deploy of a new stage fails and is re-run (docs/deployment.md).
-    edge.distribution.node.addDependency(...email.dkimRecords);
-
+    // SES before Cognito, by dependencies alone (no wait function): the DKIM records first, then the
+    // user pool. If SES has not verified the domain by then, the first deploy of a new stage fails
+    // and is re-run (docs/deployment.md). The distribution can't come in between: it needs the
+    // streaming API, whose authorizer needs the user pool.
     const auth = new Auth(this, 'Auth', {
       config,
-      waitFor: [edge.distribution],
+      waitFor: email.dkimRecords,
     });
 
     const compute = new Compute(this, 'Compute', {
@@ -87,6 +79,20 @@ export class TodoListStack extends Stack {
       databaseUrl: databaseUrl.valueAsString,
       credentialsKey: kms.key,
     });
+    const streamApi = new StreamApi(this, 'StreamApi', {
+      config,
+      handler: compute.streamFunction,
+      userPool: auth.userPool,
+    });
+    const edge = new Edge(this, 'Edge', {
+      config,
+      zone,
+      clientBucket: storage.clientBucket,
+      assetsBucket: storage.assetsBucket,
+      httpApi: api.httpApi,
+      streamApi: streamApi.restApi,
+    });
+
     kms.grantCredentialEnvelope(compute.role);
     new HourlySync(this, 'Schedule', { config, function: compute.function });
 

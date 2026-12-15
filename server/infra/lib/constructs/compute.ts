@@ -52,6 +52,8 @@ const FIXTURE_LAYER_DIR = join(SERVER_ROOT, 'infra', 'fixtures', 'layer');
  */
 export class Compute extends Construct {
   readonly function: lambda.Function;
+  /** The tutor's answers only, streamed (src/stream.ts): called by StreamApi. */
+  readonly streamFunction: lambda.Function;
   readonly role: iam.Role;
 
   constructor(scope: Construct, id: string, props: ComputeProps) {
@@ -129,6 +131,30 @@ export class Compute extends Construct {
       environment,
     });
 
+    // API Gateway's HTTP API holds an answer back until it is complete, so the tutor's, drawn as it
+    // is written, comes from a second function: same layers, role and environment, its own handler.
+    const streamName = resourceName(config.stage, 'stream');
+    this.streamFunction = new lambda.Function(this, 'StreamFunction', {
+      functionName: streamName,
+      role: this.role,
+      description: `${APP_DISPLAY_NAME} tutor answers, streamed (/api/stream)`,
+      runtime: RUNTIME,
+      architecture: ARCHITECTURE,
+      handler: 'stream.handler',
+      code: lambda.Code.fromAsset(FUNCTION_ASSET_DIR),
+      layers: [dependenciesLayer, codebaseLayer],
+      memorySize: 1024,
+      reservedConcurrentExecutions: config.limits.streamReservedConcurrency,
+      // A turn ends itself after 90 seconds (src/classes/ai/TutorTurn.ts).
+      timeout: Duration.seconds(120),
+      logGroup: new logs.LogGroup(this, 'StreamLogGroup', {
+        logGroupName: `/aws/lambda/${streamName}`,
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+      environment,
+    });
+
     // Background syncs: the function invokes itself asynchronously (src/services/syncJobs.ts).
     // The ARN is built from the name, not referenced: the function depends on this role's default
     // policy, so a reference to the function here would be a dependency cycle.
@@ -153,6 +179,7 @@ export class Compute extends Construct {
         actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
         resources: [
           props.assetsBucket.arnForObjects(`${S3_PREFIXES.media}/*`),
+          props.assetsBucket.arnForObjects(`${S3_PREFIXES.boards}/*`),
           props.assetsBucket.arnForObjects(`${S3_PREFIXES.tmp}/*`),
         ],
       }),
@@ -168,6 +195,8 @@ export class Compute extends Construct {
             's3:prefix': [
               S3_PREFIXES.media,
               `${S3_PREFIXES.media}/*`,
+              S3_PREFIXES.boards,
+              `${S3_PREFIXES.boards}/*`,
               S3_PREFIXES.tmp,
               `${S3_PREFIXES.tmp}/*`,
             ],

@@ -402,6 +402,8 @@ export const agentKeys = {
       name: 'יצירה אצל ספקים',
       hint: 'ליצור משימה גם ב-Jira, ClickUp, Linear, GitHub או ביומן שלך.',
     },
+    whiteboards_read: { name: 'צפייה בלוחות ציור', hint: 'לקרוא את הלוחות שלכם.' },
+    whiteboards_write: { name: 'ציור על לוחות', hint: 'ליצור לוחות ולצייר עליהם.' },
     integrations_read: { name: 'צפייה בחיבורים', hint: 'לראות אילו מקורות מחוברים.' },
     integrations_connect: {
       name: 'התחלת חיבורים',

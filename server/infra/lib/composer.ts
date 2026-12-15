@@ -55,6 +55,7 @@ const GROUP_OF_CONSTRUCT: Record<string, ComposerGroup> = {
   Edge: 'Edge',
   Email: 'Edge',
   Api: 'Api',
+  StreamApi: 'Api',
   Compute: 'Compute',
   Schedule: 'Compute',
   Kms: 'Storage',
@@ -228,17 +229,19 @@ export function cardRoot(template: CfnTemplate, id: string, depth = 0): string {
 
   const { Type: type } = resource;
   const folded =
-    type.startsWith('AWS::ApiGatewayV2::') && type !== 'AWS::ApiGatewayV2::Api'
-      ? into((t) => t === 'AWS::ApiGatewayV2::Api')
-      : type === 'AWS::Lambda::Permission'
-        ? into((t) => t !== 'AWS::Lambda::Function')
-        : type === 'AWS::IAM::Policy'
-          ? into((t) => t === 'AWS::IAM::Role')
-          : type === 'AWS::S3::BucketPolicy'
-            ? into((t) => t === 'AWS::S3::Bucket')
-            : type.startsWith('Custom::') || type === 'AWS::Lambda::EventSourceMapping'
-              ? into((t) => t === 'AWS::Lambda::Function')
-              : refs.find((ref) => typeOf(ref) === 'AWS::Logs::LogGroup');
+    type.startsWith('AWS::ApiGateway::') && type !== 'AWS::ApiGateway::RestApi'
+      ? into((t) => t === 'AWS::ApiGateway::RestApi')
+      : type.startsWith('AWS::ApiGatewayV2::') && type !== 'AWS::ApiGatewayV2::Api'
+        ? into((t) => t === 'AWS::ApiGatewayV2::Api')
+        : type === 'AWS::Lambda::Permission'
+          ? into((t) => t !== 'AWS::Lambda::Function')
+          : type === 'AWS::IAM::Policy'
+            ? into((t) => t === 'AWS::IAM::Role')
+            : type === 'AWS::S3::BucketPolicy'
+              ? into((t) => t === 'AWS::S3::Bucket')
+              : type.startsWith('Custom::') || type === 'AWS::Lambda::EventSourceMapping'
+                ? into((t) => t === 'AWS::Lambda::Function')
+                : refs.find((ref) => typeOf(ref) === 'AWS::Logs::LogGroup');
   return folded ?? id;
 }
 
@@ -403,10 +406,12 @@ export function toComposerTemplate(source: CfnTemplate): CfnTemplate {
 
   // 4. Group boxes, listing each card once by the resource Composer keys it by.
   const groups = new Map<ComposerGroup, string[]>(COMPOSER_GROUPS.map((g) => [g, []]));
+  const originals = new Map(kept.map(([id, r]) => [rename.get(id) ?? id, r]));
   for (const [id, r] of kept) {
-    const group = GROUP_OF_CONSTRUCT[cdkPath(r)[1] ?? ''];
-    const members = group === undefined ? undefined : groups.get(group);
     const root = cardRoot(drawing, rename.get(id) ?? id);
+    // The card's own construct decides: a permission made elsewhere folds into it.
+    const group = GROUP_OF_CONSTRUCT[cdkPath(originals.get(root) ?? r)[1] ?? ''];
+    const members = group === undefined ? undefined : groups.get(group);
     if (members !== undefined && !members.includes(root)) members.push(root);
   }
   drawing.Metadata = {

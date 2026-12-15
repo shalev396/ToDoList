@@ -4,12 +4,14 @@ import { AGENT_SCOPES } from '@api-types/domain.ts';
 import { scopesForRole } from './roleScopes.ts';
 
 describe('scopesForRole', () => {
-  it('viewer gets the read-side scopes only', () => {
+  it('viewer gets the read-side scopes and their own whiteboards only', () => {
     assert.deepEqual(scopesForRole('viewer'), [
       'read',
       'integrations:read',
       'integrations:connect',
       'workspace:read',
+      'whiteboards:read',
+      'whiteboards:write',
     ]);
   });
 

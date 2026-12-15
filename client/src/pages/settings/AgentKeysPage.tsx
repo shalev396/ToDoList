@@ -63,6 +63,7 @@ const WRITE_SCOPES: ReadonlySet<AgentScope> = new Set([
   'workspace:share',
   'builder:write',
   'builder:publish',
+  'whiteboards:write',
 ]);
 
 interface CreateKeyDialogProps {

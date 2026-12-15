@@ -33,13 +33,15 @@ flowchart LR
 | `Api`                                                                | HTTP API with routes `/api/public/{proxy+}`, `/api/public/auth/{proxy+}`, `/api/private/{proxy+}` (Cognito JWT authorizer), `/api/mcp` and `/api/mcp/{proxy+}` (agent keys, checked in the app), `GET /.well-known/{proxy+}` (MCP sign-in discovery), throttled per stage (`STAGE_LIMITS`; the auth, MCP and discovery routes tighter, per route). Nothing else is routed. |
 | `Edge`                                                               | ACM certificate (imported or created), optional WAF attachment, CloudFront distribution, SPA rewrite CloudFront Function, Route 53 alias record.                                                                                                                                                                                                                           |
 | `Auth`                                                               | Cognito user pool (email sign-in, SES sender `authenticator@DOMAIN_NAME`) and app client.                                                                                                                                                                                                                                                                                  |
-| `Compute`                                                            | **One** Lambda function (HTTP, maintenance actions and background syncs), **one** dependencies layer, **one** codebase layer, its log group (30 days) and its **one** least-privilege role.                                                                                                                                                                                |
+| `Compute`                                                            | **One** Lambda function (HTTP, maintenance actions and background syncs) and the tutor's stream function, **one** dependencies layer, **one** codebase layer, its log group (30 days) and its **one** least-privilege role.                                                                                                                                                |
 
 There is no deploy-time helper (no custom resource, no wait condition, no auto-delete or log-retention function) and, like Elytra, no queue, worker function or alarm, and one schedule (the hourly rule below). [`infra/test/stack.test.ts`](../server/infra/test/stack.test.ts) fails if any of them appears, or a second rule.
 
 ### Why one function
 
 Auth is verified inside the app (`expressAuth`), and API Gateway attaches its JWT authorizer per route, not per function — so a single function serves every route with the same protection. One function means one warm pool (public traffic keeps logged-in requests warm), one role, one log group and one deploy artifact. Stage maintenance is a direct invoke of the same function, an event API Gateway can never produce: `{"action":"sync-db"}` (the backend deploy syncs the schema) and `{"action":"reset-db"}` (`npm run reset:db -- <stage>`, run by CI before the test suites; empties the database, S3 user uploads and Cognito users, and is refused on prod). Only lambda:InvokeFunction reaches them, so there are no public destructive endpoints.
+
+**The exception is the tutor's stream.** The HTTP API buffers a response until it is complete, and the whiteboard tutor has to draw as the model writes. So `todolist-<stage>-stream` (same two layers, same role, `stream.handler`) sits behind a small REST API ([`stream-api.ts`](../server/infra/lib/constructs/stream-api.ts)) whose one route streams, reached through CloudFront's `/api/stream/*`. A Lambda function URL would be simpler, but `il-central-1` has none. The API's Cognito authorizer reads the ID token from `X-Id-Token`, and the app verifies it again ([`src/services/tutorStream.ts`](../server/src/services/tutorStream.ts)). The function's reserved concurrency is 5 (10 on prod), and those connections count towards the Atlas budget.
 
 Splitting public/private later is ~10 lines (second `lambda.Function` on the same layers, second integration) if you want a public function without S3/SES/Cognito-admin permissions or separate reserved concurrency.
 
@@ -150,8 +152,9 @@ Register an assumed role by its ARN **without the IAM path**: the SSO role `arn:
 Cognito rejects an SES sender whose domain identity is not verified yet, and SES verifies a new domain some time after its DKIM records appear (typically about 1–2 minutes; 44 minutes has been seen). Nothing waits for SES: the stack only orders the resources, through CloudFormation dependencies ([`infra/lib/app-stack.ts`](../server/infra/lib/app-stack.ts)):
 
 1. The SES identity and its three DKIM records are created first.
-2. The CloudFront distribution depends on the DKIM records. It is slow to create (several minutes, after its certificate), which gives SES time to verify the domain.
-3. The Cognito user pool (and its client) depends on the distribution.
+2. The Cognito user pool (and its client) depends on the DKIM records.
+
+Until the whiteboards, the pool also waited for the CloudFront distribution, whose several minutes gave SES time. It no longer can: the distribution now points at the streaming API, whose authorizer needs the pool, so waiting would be a circle.
 
 If SES has not verified the domain by then, the first deploy of a brand-new stage fails on the user pool and is simply run again ([Deployment → First deploy of a stage](deployment.md#first-deploy-of-a-stage)). Later deploys are unaffected: the identity stays verified, and nothing in the chain is created again.
 

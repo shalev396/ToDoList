@@ -65,6 +65,13 @@ export const queryKeys = {
   /** The workspace's primary calendar (where dated to-dos are pushed). */
   primaryCalendar: (workspaceId: string) => workspaceKey(workspaceId, 'primaryCalendar'),
   agentKeys: (workspaceId: string) => workspaceKey(workspaceId, 'agentKeys'),
+  whiteboards: (workspaceId: string) => workspaceKey(workspaceId, 'whiteboards'),
+  whiteboard: (workspaceId: string, id: string) => workspaceKey(workspaceId, 'whiteboard', id),
+  /** Whether I have an OpenRouter key here, its name and model: never the key. */
+  notability: (workspaceId: string) => workspaceKey(workspaceId, 'notability'),
+  notabilityNotes: (workspaceId: string, query: string) =>
+    workspaceKey(workspaceId, 'notability', 'notes', query),
+  aiKey: (workspaceId: string) => workspaceKey(workspaceId, 'aiKey'),
   /** Everything of my own travel (places, rules, settings, days): one invalidation refreshes it. */
   travel: (workspaceId: string) => workspaceKey(workspaceId, 'travel'),
   travelPlaces: (workspaceId: string) => workspaceKey(workspaceId, 'travel', 'places'),

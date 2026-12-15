@@ -3,6 +3,8 @@ export { verifyCognitoToken, loadCognitoUser, verifiedCognitoSub } from './expre
 export {
   privateLimiter,
   privateUserLimiter,
+  boardLimiter,
+  boardUserLimiter,
   authLimiter,
   oauthLimiter,
   mcpOAuthLimiter,

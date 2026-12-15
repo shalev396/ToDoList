@@ -52,8 +52,12 @@ function resolveMount(
     .filter((candidate) => candidate.startsWith(`${parent}/`))
     .map((candidate) => candidate.slice(parent.length));
   const sorted = [...new Set(below)].sort((a, b) => a.length - b.length);
-  const found = sorted.find((candidate) => matcher(candidate) !== false);
-  return found === undefined ? null : `${parent}${found}`;
+  for (const candidate of sorted) {
+    const found = matcher(candidate);
+    // The part it matched: a pattern may look further than it mounts (app.ts WHITEBOARDS).
+    if (found !== false) return `${parent}${found.path}`;
+  }
+  return null;
 }
 
 export function walkRoutes(

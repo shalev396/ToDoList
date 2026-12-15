@@ -574,6 +574,47 @@ async function createTravelLeg(
   }
 }
 
+/** The id Google gives the new part of a split series ("this and following"): `<first id>_R<start>`. */
+const SPLIT_SERIES = /^(.+)_R\d{8}(?:T\d{6}Z?)?$/;
+
+/** The first series' event id when this row is the master of a later part of it; else null. */
+function splitSeriesOf(item: Pick<ItemUpsert, 'source' | 'props'>): string | null {
+  const { eventId, recurringEventId } = item.props ?? {};
+  if (item.source.provider !== 'google_calendar' || typeof eventId !== 'string') return null;
+  if (typeof recurringEventId === 'string') return null;
+  return SPLIT_SERIES.exec(eventId)?.[1] ?? null;
+}
+
+/**
+ * A new part of a series the member disabled as a whole starts disabled: to them it is the same
+ * meeting. The part just before it decides, so one they enabled again stays enabled.
+ */
+async function inheritDisabled(workspaceId: string, item: ItemUpsert): Promise<void> {
+  const first = splitSeriesOf(item);
+  if (first === null || item.startAt === undefined || item.startAt === null) return;
+  const scope = {
+    workspaceId,
+    'source.provider': 'google_calendar',
+    'source.accountId': item.source.accountId,
+    integrationId: item.integrationId,
+    'props.calendarId': item.props?.['calendarId'],
+  };
+  const literal = first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const before = await ItemMongoModel.findOne({
+    ...scope,
+    'props.eventId': { $regex: `^${literal}(_R[0-9TZ]+)?$` },
+    startAt: { $lt: item.startAt },
+  })
+    .sort({ startAt: -1 })
+    .select({ 'overlay.disabled': 1 })
+    .lean<{ overlay?: { disabled?: boolean | null } }>();
+  if (before?.overlay?.disabled !== true) return;
+  await ItemMongoModel.updateOne(
+    { ...scope, 'source.externalId': item.source.externalId },
+    { $set: { 'overlay.disabled': true } },
+  );
+}
+
 export const ItemRepository: IItemRepository = {
   async findById(workspaceId, id) {
     const doc = await ItemMongoModel.findOne({
@@ -1013,6 +1054,7 @@ export const ItemRepository: IItemRepository = {
 
   async bulkUpsert(workspaceId, docs, options = {}) {
     let closed = 0;
+    const splits: ItemUpsert[] = [];
     const result = await upsertBySource(
       workspaceId,
       docs,
@@ -1020,9 +1062,13 @@ export const ItemRepository: IItemRepository = {
       syncedItemFields,
       (item, stored) => {
         if (closesItem(item, stored)) closed += 1;
+        if (stored === undefined && splitSeriesOf(item) !== null) splits.push(item);
       },
       options,
     );
+    // In start order: a part split twice in one page inherits from the part before it.
+    splits.sort((a, b) => (a.startAt?.getTime() ?? 0) - (b.startAt?.getTime() ?? 0));
+    for (const item of splits) await inheritDisabled(workspaceId, item);
     return { ...result, closed };
   },
 

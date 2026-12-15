@@ -57,6 +57,7 @@ for (const stage of STAGES) {
         'PrivateRoute',
         'Function',
         'FunctionRole',
+        'StreamFunction',
         'FunctionRoleDefaultPolicy',
         'LogGroup',
         'UserPool',
@@ -110,7 +111,7 @@ for (const stage of STAGES) {
       for (const name of names) {
         assert.ok(members.includes(cardRoot(drawing, name)), `${name} is not in any group`);
       }
-      assert.deepEqual(groups['Api']?.Members, ['HttpApi']);
+      assert.deepEqual(groups['Api']?.Members, ['HttpApi', 'RestApi']);
       const edge = groups['Edge']?.Members ?? [];
       for (const name of [
         'Distribution',
@@ -127,6 +128,7 @@ for (const stage of STAGES) {
         'CodebaseLayer',
         'LogGroup',
         'FunctionRole',
+        'StreamLogGroup',
         'Rule',
       ]);
       assert.deepEqual(groups['Storage']?.Members, [
@@ -154,7 +156,7 @@ for (const stage of STAGES) {
           .filter(([, r]) => r.Type === 'AWS::Lambda::Function' || r.Type === 'AWS::IAM::Role')
           .map(([name]) => name)
           .sort(),
-        ['Function', 'FunctionRole'],
+        ['Function', 'FunctionRole', 'StreamFunction'],
       );
     });
 

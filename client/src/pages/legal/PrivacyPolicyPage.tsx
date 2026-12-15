@@ -13,6 +13,7 @@ const SECTIONS = [
   'google',
   'googleLimitedUse',
   'agents',
+  'whiteboards',
   'sharing',
   'travel',
   'secrets',

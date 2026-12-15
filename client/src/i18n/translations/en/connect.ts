@@ -400,6 +400,11 @@ export const agentKeys = {
       name: 'Create in providers',
       hint: 'Create a to-do in your Jira, ClickUp, Linear, GitHub or Calendar too.',
     },
+    whiteboards_read: { name: 'See whiteboards', hint: 'Read your own whiteboards.' },
+    whiteboards_write: {
+      name: 'Draw on whiteboards',
+      hint: 'Create whiteboards and draw on them.',
+    },
     integrations_read: { name: 'See connections', hint: 'See which sources are connected.' },
     integrations_connect: {
       name: 'Start connections',
