@@ -249,7 +249,7 @@ export function ClockRing({
                         ? 'stroke-muted-foreground'
                         : event.reserved === true
                           ? RESERVED_SOURCE_STYLE.fill
-                        : SOURCE_STYLES[event.source].fill
+                          : SOURCE_STYLES[event.source].fill
                       : undefined
                   }
                   // A leg that can't be made in time has a red edge; one whose trip has no length

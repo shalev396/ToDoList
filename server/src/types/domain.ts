@@ -106,6 +106,9 @@ export const AGENT_SCOPES = [
   'workspace:share',
   'builder:write',
   'builder:publish',
+  /** The key user's own whiteboards, never another member's. */
+  'whiteboards:read',
+  'whiteboards:write',
 ] as const;
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
@@ -118,7 +121,14 @@ export type AgentScope = (typeof AGENT_SCOPES)[number];
 export const ROLE_SCOPES: Readonly<Record<Role, readonly AgentScope[]>> = {
   // integrations:connect: a viewer still disconnects their own integrations (ruling 10); they
   // can't connect new ones (integrations_start_connect needs an editor).
-  viewer: ['read', 'integrations:read', 'integrations:connect', 'workspace:read'],
+  viewer: [
+    'read',
+    'integrations:read',
+    'integrations:connect',
+    'workspace:read',
+    'whiteboards:read',
+    'whiteboards:write',
+  ],
   editor: [
     'read',
     'items:write',
@@ -129,6 +139,8 @@ export const ROLE_SCOPES: Readonly<Record<Role, readonly AgentScope[]>> = {
     'integrations:connect',
     'workspace:read',
     'builder:write',
+    'whiteboards:read',
+    'whiteboards:write',
   ],
   owner: AGENT_SCOPES,
 };
@@ -138,6 +150,7 @@ export const READ_ONLY_SCOPES: readonly AgentScope[] = [
   'read',
   'integrations:read',
   'workspace:read',
+  'whiteboards:read',
 ];
 
 export const CALENDAR_LINK_DIRECTIONS = ['to_google', 'from_google'] as const;

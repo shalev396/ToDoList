@@ -8,6 +8,7 @@ export const app = {
     dashboard: 'Dashboard',
     integrations: 'Integrations',
     templates: 'Templates',
+    whiteboards: 'Whiteboards',
     settings: 'Settings',
     workspace: 'Workspace',
     collapse: 'Collapse sidebar',

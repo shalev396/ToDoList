@@ -166,7 +166,7 @@ These are exactly the commands CI runs.
 
 ## First deploy of a stage
 
-The first deploy takes longest: certificate validation, the CloudFront rollout, and SES verifying the new domain before Cognito is created. Nothing waits for SES; the stack only orders the resources ([Infrastructure → SES before Cognito](infrastructure.md#ses-before-cognito)): the SES identity and its DKIM records first, then the CloudFront distribution (several minutes to create), then the Cognito user pool. SES domain verification typically takes about 1–2 minutes, so the domain is usually verified by the time Cognito needs it.
+The first deploy takes longest: certificate validation, the CloudFront rollout, and SES verifying the new domain before Cognito is created. Nothing waits for SES; the stack only orders the resources ([Infrastructure → SES before Cognito](infrastructure.md#ses-before-cognito)): the SES identity and its DKIM records first, then the Cognito user pool. SES domain verification typically takes about 1–2 minutes, so on a brand-new stage the first deploy may reach Cognito too early.
 
 When it is not (SES can take much longer; 44 minutes has been seen), the first deploy fails on the user pool: Cognito refuses an SES sender that is not verified yet. CloudFormation rolls the new stack back. **Run the deploy again** (`npm run deploy:backend -- <stage>`, or re-run the failed CI job): CDK deletes the rolled-back stack and creates it from scratch. Only the first deploy of a brand-new stage can hit this; later deploys keep the verified identity.
 

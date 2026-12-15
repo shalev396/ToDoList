@@ -62,6 +62,7 @@ export const errors = {
     needsDueDate: 'A calendar event needs a due date.',
     integrationNotFound:
       'Only your own connections can be added to a block. Ask their owner to add theirs.',
+    notabilityNotConnected: 'Connect Notability first, in Settings → AI tutor.',
     oauthUnavailable: 'Connecting with Google isn’t set up on this server yet.',
     oauthDenied: 'Google Calendar wasn’t connected: access was declined.',
     oauthStateInvalid:

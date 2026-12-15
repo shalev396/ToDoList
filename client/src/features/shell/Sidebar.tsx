@@ -118,6 +118,11 @@ function NavItem({
           {collapsed ? null : (
             <>
               <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+              {entry.badge === undefined ? null : (
+                <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[0.6875rem] leading-none font-semibold text-primary-foreground">
+                  {entry.badge}
+                </span>
+              )}
               {entry.trailing === undefined ? null : (
                 <span className="shrink-0 text-xs text-muted-foreground">{entry.trailing}</span>
               )}

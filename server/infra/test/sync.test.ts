@@ -86,7 +86,8 @@ for (const stage of STAGES) {
       ]) {
         template.resourceCountIs(type, 0);
       }
-      template.resourceCountIs('AWS::Lambda::Function', 1);
+      // The API function and the tutor's streaming one.
+      template.resourceCountIs('AWS::Lambda::Function', 2);
       // A sync job runs up to 5 minutes (the purge ends runs still running after 15).
       assert.equal((functionByName('api')['Properties'] as Json)['Timeout'], 300);
     });

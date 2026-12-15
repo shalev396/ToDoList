@@ -35,8 +35,8 @@ import {
  * - `auth*`, `mcp*`: tighter limits on the unauthenticated surfaces, per route key: the public
  *   auth routes, and /api/mcp* with the root /.well-known discovery documents of MCP sign-in.
  *   Each route key has its own bucket.
- * - `apiReservedConcurrency`: reserved concurrent executions of the function, the stack's only
- *   one, shared by HTTP requests and background sync jobs (5 of each stage's count are room for
+ * - `streamReservedConcurrency`: the same for the streaming function: tutor turns at one time.
+ * - `apiReservedConcurrency`: reserved concurrent executions of the API function, shared by HTTP requests and background sync jobs (5 of each stage's count are room for
  *   the jobs). Each warm execution environment holds a Mongo pool of at most MAX_POOL_SIZE
  *   connections, so this caps the stage's Atlas connections (see docs/dashboard/DEPLOY-PLAN.md,
  *   "Atlas connection math").
@@ -57,6 +57,7 @@ export interface StageLimits {
   readonly mcpRate: number;
   readonly mcpBurst: number;
   readonly apiReservedConcurrency: number;
+  readonly streamReservedConcurrency: number;
 }
 
 const LOW_LIMITS: StageLimits = {
@@ -67,6 +68,7 @@ const LOW_LIMITS: StageLimits = {
   mcpRate: 5,
   mcpBurst: 10,
   apiReservedConcurrency: 40,
+  streamReservedConcurrency: 5,
 };
 
 export const STAGE_LIMITS: Readonly<Record<Stage, StageLimits>> = {
@@ -80,6 +82,7 @@ export const STAGE_LIMITS: Readonly<Record<Stage, StageLimits>> = {
     mcpRate: 20,
     mcpBurst: 40,
     apiReservedConcurrency: 55,
+    streamReservedConcurrency: 10,
   },
 };
 

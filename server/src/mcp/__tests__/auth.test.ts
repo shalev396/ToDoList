@@ -119,6 +119,8 @@ describe('AgentKey.authenticate', () => {
       'integrations:read',
       'integrations:connect',
       'workspace:read',
+      'whiteboards:read',
+      'whiteboards:write',
     ]);
     assert.equal(viewer.principal.role, 'viewer');
   });

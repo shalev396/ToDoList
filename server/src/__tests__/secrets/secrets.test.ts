@@ -24,6 +24,7 @@ import {
   JIRA_CREDENTIAL,
   LINEAR_CREDENTIAL,
   MOODLE_CREDENTIAL,
+  OPENROUTER_KEY,
   STATIC_SECRETS,
   type SeededValue,
 } from './seed.js';
@@ -342,6 +343,14 @@ async function seed(): Promise<void> {
     'travel rule',
   );
   const dashboard = await created('/dashboards', { title: 'Secrets dashboard' }, 'dashboard');
+  // The tutor's key, with a name of its own; and a whiteboard to call the routes on.
+  const aiKey = await send('owner', 'PUT', `${base}/ai-key`, 'seed: OpenRouter key', {
+    key: OPENROUTER_KEY,
+    name: 'Secrets key',
+    model: 'google/gemini-3.8-flash',
+  });
+  assert.equal(aiKey.status, 200, aiKey.text);
+  const board = await created('/whiteboards', { title: 'Secrets board' }, 'whiteboard');
   const topic = await created('/topics', { name: 'Secrets page' }, 'topic');
   const view = await created(
     '/views',
@@ -372,6 +381,10 @@ async function seed(): Promise<void> {
     travel: { placeId: braudeId, ruleId: dataOf(whereRule)['id'] as string, legId: leg.id },
     dashboardId: dataOf(dashboard)['id'] as string,
     dashboardVersion: dataOf(dashboard)['version'] as number,
+    whiteboard: {
+      id: dataOf(board)['id'] as string,
+      pageId: (dataOf(board)['pages'] as { id: string }[])[0]?.id ?? '',
+    },
     viewId: dataOf(view)['id'] as string,
     topicId: (dataOf(topic)['topic'] as { id: string }).id,
     inviteId: (inviteData['invite'] as { id: string }).id,
@@ -390,6 +403,11 @@ before(async () => {
   api = await startApiHarness('todolist_secret_leaks');
   // The public auth routes run the real Cognito controllers against a stand-in.
   restoreCognito = installFakeCognito();
+  // OpenRouter accepts every key, and nothing leaves the machine.
+  const { setOpenRouterForTests } = await import('../../classes/ai/openRouter.js');
+  setOpenRouterForTests(() => Promise.resolve(new Response('{}')));
+  const { setNotabilityForTests } = await import('../../classes/notability/notabilityApi.js');
+  setNotabilityForTests(() => Promise.resolve(new Response('{"client_id":"fake"}')));
   await seed();
 });
 

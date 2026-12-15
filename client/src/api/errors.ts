@@ -62,6 +62,7 @@ export const ERROR_CODE_KEYS: Readonly<Record<ErrorCode, string>> = {
   not_an_occurrence: 'errors.codes.notAnOccurrence',
   travel_home_missing: 'errors.codes.travelHomeMissing',
   travel_limit: 'errors.codes.travelLimit',
+  notability_not_connected: 'errors.codes.notabilityNotConnected',
   oauth_unavailable: 'errors.codes.oauthUnavailable',
   oauth_denied: 'errors.codes.oauthDenied',
   oauth_state_invalid: 'errors.codes.oauthStateInvalid',

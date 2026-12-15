@@ -4,6 +4,7 @@ import {
   Cable,
   LayoutDashboard,
   LayoutTemplate,
+  NotebookPen,
   Settings,
   type LucideIcon,
 } from 'lucide-react';
@@ -21,6 +22,8 @@ export interface NavEntry {
   shortcutKey?: string;
   /** Muted text at the end of the row (a non-owner's role). */
   trailing?: string;
+  /** A small label after the name: what is new. */
+  badge?: string;
   /** Active on sub-pages too (settings/members). */
   matchPrefix?: boolean;
   /** A topic's page: editors rename and delete it from its row. */
@@ -30,7 +33,7 @@ export interface NavEntry {
 export interface Navigation {
   /** Dashboard, then the workspace's topics (its pages). */
   primary: NavEntry[];
-  /** After the divider: Integrations, Templates, and Settings (owners) or Workspace + my role. */
+  /** After the divider: Whiteboards, Integrations, Templates, and Settings (owners) or Workspace + my role. */
   secondary: NavEntry[];
 }
 
@@ -88,6 +91,15 @@ export function buildNavigation({
   return {
     primary,
     secondary: [
+      {
+        id: 'whiteboards',
+        label: t('app.shell.whiteboards'),
+        to: pathTo(ROUTES.WHITEBOARDS, language),
+        icon: NotebookPen,
+        shortcutKey: 'b',
+        badge: t('whiteboards.badge'),
+        matchPrefix: true,
+      },
       {
         id: 'integrations',
         label: t('app.shell.integrations'),

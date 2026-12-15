@@ -35,6 +35,9 @@ import type { Actor } from '../base/Actor.js';
 import { AuditTarget } from '../base/AuditTarget.js';
 import { AuditLog } from '../AuditLog.js';
 import { Integration } from '../integration/index.js';
+import { AiKey } from '../ai/AiKey.js';
+import { NotabilityLink } from '../notability/NotabilityLink.js';
+import { Whiteboard } from '../whiteboard/Whiteboard.js';
 import { TravelData } from '../travel/TravelData.js';
 import { Invite } from './Invite.js';
 import { Member } from './Member.js';
@@ -130,6 +133,9 @@ export abstract class WorkspaceTeardown {
   /** Every member's travel documents (places, rules, profile) and the routing quota's days. */
   protected async removeTravel(): Promise<void> {
     await TravelData.forgetWorkspace(this.#workspaceId);
+    await Whiteboard.forgetWorkspace(this.#workspaceId);
+    await AiKey.forgetWorkspace(this.#workspaceId);
+    await NotabilityLink.forgetWorkspace(this.#workspaceId);
   }
 
   /** The topics, hard-deleted: the integrations, items, containers and dashboards are gone. */

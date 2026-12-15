@@ -24,9 +24,14 @@ export const ROUTES = {
   TOPIC_GROUP: 't/:topic/:group',
   INTEGRATIONS: 'integrations',
   TEMPLATES: 'templates',
+  WHITEBOARDS: 'whiteboards',
+  /** Route pattern; build links with whiteboardPath(). */
+  WHITEBOARD: 'whiteboards/:board',
   SETTINGS: SETTINGS_BASE,
   MEMBERS: `${SETTINGS_BASE}/members`,
   AGENT_KEYS: `${SETTINGS_BASE}/agent-keys`,
+  /** My own OpenRouter key and model, for the whiteboard tutor. */
+  AI: `${SETTINGS_BASE}/ai`,
   /** My own travel: places, rules, factors and default places (editors and owners). */
   TRAVEL: `${SETTINGS_BASE}/travel`,
   /** Route pattern of a local item's source link (server: localItemUrl); see ItemLinkPage. */
@@ -73,6 +78,11 @@ export function pathTo(segment: string, lng: string): string {
 export function topicPath(topic: string, group?: string): string {
   const base = `t/${encodeURIComponent(topic)}`;
   return group === undefined ? base : `${base}/${encodeURIComponent(group)}`;
+}
+
+/** One whiteboard. */
+export function whiteboardPath(id: string): string {
+  return `whiteboards/${encodeURIComponent(id)}`;
 }
 
 /** The accept page of an invite link. */

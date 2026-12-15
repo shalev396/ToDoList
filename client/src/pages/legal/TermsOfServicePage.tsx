@@ -14,6 +14,7 @@ const SECTIONS = [
   'content',
   'responsibilities',
   'thirdParty',
+  'tutor',
   'openSource',
   'availability',
   'warranty',

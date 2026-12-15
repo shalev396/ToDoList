@@ -862,3 +862,24 @@
 body:has(.fc-event-dragging) .timesheet-grid .fc .tc-area {
   box-shadow: inset 0 0 0 2px var(--tc-edge, var(--border));
 }
+
+/*
+ * Whiteboards: paper and ink. White paper in the light theme; in the dark theme the paper is dark,
+ * black ink is white and the colours are light enough to read on it. An imported page is turned
+ * over too, keeping its hues.
+ */
+.board-ink {
+  --board-paper: #ffffff;
+}
+.dark .board-ink {
+  --board-paper: #1a1a1a;
+  --board-rule: #34373d;
+  --board-black: #f3f4f6;
+  --board-blue: #7db1ff;
+  --board-red: #ff8a85;
+  --board-green: #6fd495;
+  --board-gray: #a7adb8;
+}
+.dark .board-ink .board-document {
+  filter: invert(0.9) hue-rotate(180deg);
+}
