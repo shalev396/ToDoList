@@ -202,6 +202,51 @@ export function shapeBox(shape: Shape): Box {
   }
 }
 
+// ─── The AI block ───────────────────────────────────────────────────────────
+
+/** What a page is ruled with. */
+export const PAPERS = ['blank', 'lines', 'grid', 'dots'] as const;
+export type Paper = (typeof PAPERS)[number];
+
+/** The one area the tutor and agents may draw in, when the member marked one. */
+export const AiBlockSchema = z.strictObject({
+  pageId: z.string().min(1).max(100),
+  x: z.number().min(0).max(PAGE_WIDTH),
+  y: z.number().min(0).max(PAGE_HEIGHT_MAX),
+  w: z.number().min(40).max(PAGE_WIDTH),
+  h: z.number().min(40).max(PAGE_HEIGHT_MAX),
+});
+export type AiBlock = z.output<typeof AiBlockSchema>;
+
+/** Text boxes are estimates and strokes have width: this much over the edge is still inside. */
+const BLOCK_SLACK = 12;
+
+export const isInside = (box: Box, block: Box, slack = BLOCK_SLACK): boolean =>
+  box.x >= block.x - slack &&
+  box.y >= block.y - slack &&
+  box.x + box.w <= block.x + block.w + slack &&
+  box.y + box.h <= block.y + block.h + slack;
+
+/** The shape as it may be drawn in the block: text is moved and made smaller to fit. Else null. */
+export function fitInBlock(shape: DrawShape, block: Box): DrawShape | null {
+  if (isInside(shapeBox(shape), block)) return shape;
+  if (shape.op !== 'write' && shape.op !== 'math') return null;
+  const wide = shapeBox(shape);
+  const ratio = Math.min(1, block.w / wide.w, block.h / wide.h);
+  if (ratio < 0.5) return null;
+  const size = Math.max(12, Math.floor(shape.size * ratio));
+  const box = shapeBox({ ...shape, size });
+  const into = (from: number, length: number, start: number, room: number): number =>
+    Math.max(start, Math.min(from, start + room - length)) - from;
+  const fitted = {
+    ...shape,
+    size,
+    x: Math.round(shape.x + into(box.x, box.w, block.x, block.w)),
+    y: Math.round(shape.y + into(box.y, box.h, block.y, block.h)),
+  };
+  return isInside(shapeBox(fitted), block) ? fitted : null;
+}
+
 // ─── What the API answers ───────────────────────────────────────────────────
 
 export interface WhiteboardView {
@@ -209,6 +254,8 @@ export interface WhiteboardView {
   title: string;
   folder: string | null;
   pageCount: number;
+  paper: Paper;
+  block: AiBlock | null;
   createdAt: Date;
   updatedAt: Date;
 }

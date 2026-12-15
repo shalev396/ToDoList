@@ -8,7 +8,7 @@ import {
   pictureUploads,
   type ImportedPage,
 } from '@/api/services/whiteboardService';
-import { PAGE_WIDTH, PAGES_MAX } from '@api-types/whiteboards';
+import { PAGE_HEIGHT_MAX, PAGE_WIDTH, PAGES_MAX } from '@api-types/whiteboards';
 
 export class ImportError extends Error {
   readonly code: 'notPdf' | 'tooManyPages' | 'failed';
@@ -40,7 +40,73 @@ function jpegOf(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-export async function importPdf(
+async function send(
+  { url, fields }: { url: string; fields: Record<string, string> },
+  canvas: HTMLCanvasElement,
+): Promise<void> {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) {
+    form.append(name, value);
+  }
+  form.append('file', await jpegOf(canvas));
+  // A bare fetch: no token of ours goes to S3.
+  const sent = await fetch(url, { method: 'POST', body: form }).catch(() => null);
+  if (sent?.ok !== true) {
+    throw new ImportError('failed');
+  }
+}
+
+const titleOf = (file: File, otherwise: string): string => {
+  const title = file.name
+    .replace(/\.[a-z0-9]{1,5}$/i, '')
+    .trim()
+    .slice(0, 200);
+  return title === '' ? otherwise : title;
+};
+
+/** A photo of an exercise, as a page as wide as the others. */
+async function importPicture(workspaceId: string, boardId: string, file: File): Promise<void> {
+  const picture = await createImageBitmap(file).catch(() => {
+    throw new ImportError('notPdf');
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = PAGE_WIDTH;
+  // A very long screenshot is cut where a page's height ends.
+  canvas.height = Math.min(
+    PAGE_HEIGHT_MAX,
+    Math.round((picture.height / picture.width) * PAGE_WIDTH),
+  );
+  const context = canvas.getContext('2d');
+  const [upload] = await pictureUploads(workspaceId, boardId, 1);
+  if (context === null || upload === undefined) {
+    throw new ImportError('failed');
+  }
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(picture, 0, 0, PAGE_WIDTH, (picture.height / picture.width) * PAGE_WIDTH);
+  await send(upload, canvas);
+  await importDocument(workspaceId, boardId, titleOf(file, 'Photo'), [
+    { imageKey: upload.key, width: canvas.width, height: canvas.height, text: '' },
+  ]);
+}
+
+/** A PDF or a picture. */
+export async function importFile(
+  workspaceId: string,
+  boardId: string,
+  file: File,
+  onProgress: (done: number, of: number) => void,
+): Promise<void> {
+  if (!file.type.startsWith('image/')) {
+    await importPdf(workspaceId, boardId, file, onProgress);
+    return;
+  }
+  onProgress(0, 1);
+  await importPicture(workspaceId, boardId, file);
+  onProgress(1, 1);
+}
+
+async function importPdf(
   workspaceId: string,
   boardId: string,
   file: File,
@@ -67,38 +133,25 @@ export async function importPdf(
     const uploads = await pictureUploads(workspaceId, boardId, pdf.numPages);
     const pages: ImportedPage[] = [];
     const canvas = document.createElement('canvas');
-    for (const [index, { url, fields, key }] of uploads.entries()) {
+    for (const [index, upload] of uploads.entries()) {
       const page = await pdf.getPage(index + 1);
       const natural = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: PAGE_WIDTH / natural.width });
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);
       await page.render({ canvas, viewport }).promise;
-      const form = new FormData();
-      for (const [name, value] of Object.entries(fields)) {
-        form.append(name, value);
-      }
-      form.append('file', await jpegOf(canvas));
-      // A bare fetch: no token of ours goes to S3.
-      const sent = await fetch(url, { method: 'POST', body: form }).catch(() => null);
-      if (sent?.ok !== true) {
-        throw new ImportError('failed');
-      }
+      await send(upload, canvas);
       const { items } = await page.getTextContent();
       const text = items
         .filter((item): item is TextItem => 'str' in item)
         .map((item) => `${item.str}${item.hasEOL ? '\n' : ''}`)
         .join('')
         .slice(0, TEXT_MAX);
-      pages.push({ imageKey: key, width: canvas.width, height: canvas.height, text });
+      pages.push({ imageKey: upload.key, width: canvas.width, height: canvas.height, text });
       page.cleanup();
       onProgress(index + 1, pdf.numPages);
     }
-    const title = file.name
-      .replace(/\.pdf$/i, '')
-      .trim()
-      .slice(0, 200);
-    await importDocument(workspaceId, boardId, title === '' ? 'PDF' : title, pages);
+    await importDocument(workspaceId, boardId, titleOf(file, 'PDF'), pages);
   } finally {
     await task.destroy();
   }

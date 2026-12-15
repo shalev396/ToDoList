@@ -77,19 +77,30 @@ export async function* streamChat(
   input: { model: string; messages: ChatMessage[]; maxTokens: number },
   signal: AbortSignal,
 ): AsyncGenerator<ChatDelta> {
-  const response = await request('/chat/completions', key, {
-    method: 'POST',
-    signal,
-    body: JSON.stringify({
-      model: input.model,
-      messages: input.messages,
-      max_tokens: input.maxTokens,
-      stream: true,
-      // Little thinking: the first stroke should come within seconds.
-      reasoning: { effort: 'low', exclude: true },
-      usage: { include: true },
-    }),
-  });
+  const ask = (format: object): Promise<Response> =>
+    request('/chat/completions', key, {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        model: input.model,
+        messages: input.messages,
+        max_tokens: input.maxTokens,
+        stream: true,
+        // Little thinking: the first stroke should come within seconds.
+        reasoning: { effort: 'low', exclude: true },
+        usage: { include: true },
+        ...format,
+      }),
+    });
+  // Held to JSON. A provider that can't do that is asked again without: the prompt asks for it too.
+  const response = await ask({ response_format: { type: 'json_object' } }).catch(
+    (error: unknown) => {
+      if (error instanceof OpenRouterError && [400, 404, 422].includes(error.status)) {
+        return ask({});
+      }
+      throw error;
+    },
+  );
   if (response.body === null) return;
   const decoder = new TextDecoder();
   let buffer = '';

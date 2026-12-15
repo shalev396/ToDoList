@@ -2,9 +2,10 @@
  * A page as a small picture, so the tutor can read handwriting and what is printed on it. Formulas
  * are left out: the tutor gets those as TeX and where they are.
  */
-import { PAGE_WIDTH } from '@api-types/whiteboards.ts';
+import { PAGE_WIDTH, type Box } from '@api-types/whiteboards.ts';
 
 const WIDTH = 1000;
+const CROP_SCALE_MAX = 1.5;
 /** What the server takes (2.5 million characters), with room. */
 const MAX_LENGTH = 2_300_000;
 
@@ -53,9 +54,12 @@ export function emptyBands(inked: readonly boolean[], unit: number): [number, nu
   return bands;
 }
 
-function bandsOf(context: CanvasRenderingContext2D): [number, number][] {
-  const { width, height } = context.canvas;
-  const { data } = context.getImageData(0, 0, width, height);
+function bandsOf(context: CanvasRenderingContext2D, within: Box | null): [number, number][] {
+  const { width: full, height } = context.canvas;
+  const unit = PAGE_WIDTH / full;
+  const left = within === null ? 0 : Math.floor(within.x / unit);
+  const width = within === null ? full : Math.max(1, Math.floor(within.w / unit));
+  const { data } = context.getImageData(left, 0, width, height);
   const inked = Array.from({ length: height }, (_, row) => {
     for (let i = row * width * 4; i < (row + 1) * width * 4; i += 4) {
       // Paper scans are never quite white.
@@ -65,7 +69,7 @@ function bandsOf(context: CanvasRenderingContext2D): [number, number][] {
     }
     return false;
   });
-  return emptyBands(inked, PAGE_WIDTH / width).slice(0, 20);
+  return emptyBands(inked, unit).slice(0, 20);
 }
 
 export interface PagePicture {
@@ -74,10 +78,15 @@ export interface PagePicture {
   room?: [number, number][];
 }
 
+/**
+ * `crop`: only that part of the page, larger. `within`: the room is looked for in its columns only
+ * (the area marked for the AI).
+ */
 export async function pagePicture(
   pageId: string,
   height: number,
   backgroundUrl: string | null,
+  { crop = null, within = null }: { crop?: Box | null; within?: Box | null } = {},
 ): Promise<PagePicture> {
   const svg = document.querySelector(
     `[data-page-id="${CSS.escape(pageId)}"] svg[data-board-shapes]`,
@@ -86,8 +95,10 @@ export async function pagePicture(
     return {};
   }
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH;
-  canvas.height = Math.round((height / PAGE_WIDTH) * WIDTH);
+  const part = crop ?? { x: 0, y: 0, w: PAGE_WIDTH, h: height };
+  const scale = Math.min(WIDTH / part.w, CROP_SCALE_MAX);
+  canvas.width = Math.round(part.w * scale);
+  canvas.height = Math.round(part.h * scale);
   const context = canvas.getContext('2d');
   if (context === null) {
     return {};
@@ -95,14 +106,18 @@ export async function pagePicture(
   try {
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
+    context.setTransform(scale, 0, 0, scale, -part.x * scale, -part.y * scale);
     if (backgroundUrl !== null) {
-      context.drawImage(await background(backgroundUrl), 0, 0, canvas.width, canvas.height);
+      context.drawImage(await background(backgroundUrl), 0, 0, PAGE_WIDTH, height);
     }
     const source = new XMLSerializer().serializeToString(svg);
     const shapes = await loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`);
-    context.drawImage(shapes, 0, 0, canvas.width, canvas.height);
+    context.drawImage(shapes, 0, 0, PAGE_WIDTH, height);
     const url = canvas.toDataURL('image/jpeg', 0.75);
-    const room = bandsOf(context);
+    if (crop !== null) {
+      return url.length <= MAX_LENGTH ? { picture: url } : {};
+    }
+    const room = bandsOf(context, within);
     return url.length <= MAX_LENGTH ? { picture: url, room } : { room };
   } catch {
     // The tutor still gets everything that has text.

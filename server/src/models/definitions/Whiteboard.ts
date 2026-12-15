@@ -4,7 +4,7 @@
  * revision when they changed, so a screen asks only for what is new since the one it holds. An
  * erased shape stays as a mark with no shape, so other screens learn it went.
  */
-import type { Shape, ShapeAuthor } from '../../types/whiteboards.js';
+import type { AiBlock, Paper, Shape, ShapeAuthor } from '../../types/whiteboards.js';
 
 /** Who and where: part of every query. */
 export interface BoardScope {
@@ -16,6 +16,9 @@ export interface WhiteboardData extends BoardScope {
   id: string;
   title: string;
   folder: string | null;
+  paper: Paper;
+  /** Where the tutor and agents may draw; null: anywhere. */
+  block: AiBlock | null;
   /** Goes up by one with every write of shapes or pages. */
   rev: number;
   pageCount: number;
@@ -79,7 +82,13 @@ export interface IWhiteboardRepository {
   update(
     scope: BoardScope,
     id: string,
-    patch: { title?: string | undefined; folder?: string | null | undefined; stoppedAt?: Date },
+    patch: {
+      title?: string | undefined;
+      folder?: string | null | undefined;
+      paper?: Paper | undefined;
+      block?: AiBlock | null | undefined;
+      stoppedAt?: Date;
+    },
   ): Promise<WhiteboardData | null>;
   /** The board with its pages, shapes, sources and their text, hard-deleted. */
   delete(scope: BoardScope, id: string): Promise<boolean>;

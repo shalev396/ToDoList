@@ -10,8 +10,17 @@ const OBJECT_MAX = 20_000;
 /** In TeX a lone backslash is a command's: models forget that JSON wants it doubled. */
 const LONE_BACKSLASH = /(?<!\\)\\(?=[a-zA-Z]{2,}|[,;:! {}])/g;
 
+const doubled = (text: string): string => text.replace(LONE_BACKSLASH, '\\\\');
+
+/** The list the objects come in when the model is held to JSON: opened, not taken as one. */
+const LIST = /^\{\s*"ops"\s*:\s*\[$/;
+
 function parsed(text: string): unknown {
-  const source = /"op"\s*:\s*"math"/.test(text) ? text.replace(LONE_BACKSLASH, '\\\\') : text;
+  const source = /"op"\s*:\s*"math"/.test(text)
+    ? doubled(text)
+    : /"say"\s*:/.test(text)
+      ? text.replace(/\$[^$]+\$/g, doubled)
+      : text;
   try {
     return JSON.parse(source) as unknown;
   } catch {
@@ -40,6 +49,7 @@ export class JsonObjects {
         else if (char === '"') this.#inString = false;
       } else if (char === '"') this.#inString = true;
       else if (char === '{') this.#depth += 1;
+      else if (char === '[' && this.#depth === 1 && LIST.test(this.#text)) this.#depth = 0;
       else if (char === '}') {
         this.#depth -= 1;
         if (this.#depth === 0) {

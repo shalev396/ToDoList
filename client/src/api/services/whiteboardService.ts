@@ -4,6 +4,8 @@ import type { ApiSuccessResponse } from '@api-types/api-contracts';
 import type { AiKeyStatus, TutorModel } from '@api-types/ai';
 import type { NotabilityNote, NotabilityStatus } from '@api-types/notability';
 import type {
+  AiBlock,
+  Paper,
   Shape,
   WhiteboardChanges,
   WhiteboardDetail,
@@ -39,7 +41,7 @@ export const getWhiteboard = (wid: string, id: string, config?: ApiRequestConfig
 export async function updateWhiteboard(
   wid: string,
   id: string,
-  change: { title?: string; folder?: string | null },
+  change: { title?: string; folder?: string | null; paper?: Paper; block?: AiBlock | null },
 ): Promise<void> {
   await api.patch(boardPath(wid, id), change);
 }

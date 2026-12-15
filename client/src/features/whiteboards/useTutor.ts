@@ -5,7 +5,7 @@ import { pagePicture } from '@/features/whiteboards/pagePicture';
 import { askTutor } from '@/features/whiteboards/tutorStream';
 import type { TutorMessage } from '@/features/whiteboards/TutorPanel';
 import type { TutorAction, TutorEvent } from '@api-types/ai';
-import type { Shape, WhiteboardPageView } from '@api-types/whiteboards';
+import type { Box, Shape, WhiteboardPageView } from '@api-types/whiteboards';
 
 /** One conversation with the tutor about an open board, for as long as it is open. */
 export function useTutor(
@@ -31,6 +31,8 @@ export function useTutor(
     prompt: string,
     label: string,
     page: WhiteboardPageView,
+    /** A picture to talk about, or the area the tutor must draw in. */
+    { picture, within = null }: { picture?: string | undefined; within?: Box | null } = {},
   ) => {
     if (running.current !== null) {
       return;
@@ -43,7 +45,16 @@ export function useTutor(
       .filter(({ text }) => text !== '')
       .slice(-8)
       .map(({ role, text }) => ({ role, text: text.slice(0, 2000) }));
-    setMessages((now) => [...now, { id: crypto.randomUUID(), role: 'user', text: label }, answer]);
+    setMessages((now) => [
+      ...now,
+      {
+        id: crypto.randomUUID(),
+        role: 'user',
+        text: label,
+        ...(picture === undefined ? {} : { picture }),
+      },
+      answer,
+    ]);
     const change = (next: Partial<TutorMessage>) => {
       Object.assign(answer, next);
       const copy = { ...answer };
@@ -72,7 +83,9 @@ export function useTutor(
     try {
       // What was just written must be on the server before the tutor looks.
       const [seen] = await Promise.all([
-        pagePicture(page.id, page.height, page.backgroundUrl),
+        picture === undefined
+          ? pagePicture(page.id, page.height, page.backgroundUrl, { within })
+          : { picture },
         store.flush(),
       ]);
       const body = { action, prompt, pageId: page.id, history, ...seen };

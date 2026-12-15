@@ -64,11 +64,25 @@ async function messagesFor(board: Whiteboard, input: TutorTurnInput): Promise<Ch
     board.objects(),
     board.findRelevant(input.prompt, input.pageId),
   ]);
+  const { block } = board;
   const height = pages.find(({ id }) => id === input.pageId)?.height ?? PAGE_HEIGHT;
   const placed = placedOn(objects, input.pageId);
   const state = JSON.stringify({
     page: { width: PAGE_WIDTH, height },
-    room: roomOn(placed, height, input.room),
+    ...(block === null
+      ? { room: roomOn(placed, height, input.room) }
+      : {
+          block: { x: block.x, y: block.y, w: block.w, h: block.h },
+          room: roomOn(
+            placed.filter(({ box }) => box.x < block.x + block.w && box.x + box.w > block.x),
+            height,
+            input.room,
+          )
+            .map(
+              ([from, to]) => [Math.max(from, block.y), Math.min(to, block.y + block.h)] as const,
+            )
+            .filter(([from, to]) => to - from >= 40),
+        }),
     onPage: placed.slice(-150),
   });
   const said = input.prompt === '' ? '' : `\n\nThe student: ${input.prompt}`;
@@ -145,9 +159,8 @@ export async function runTutorTurn(
   };
 
   /** Ids this turn drew go by their stored name; the student's own are left out. */
-  const erasable = new Set(
-    (await board.objects()).filter(({ author }) => author !== 'user').map(({ id }) => id),
-  );
+  const erasable = await board.erasable();
+  const draws = input.action !== 'chat';
   const nameOf = (id: string): string[] => {
     if (drawnNow.has(id)) return [`${turn}${id}`];
     return erasable.has(id) ? [id] : [];
@@ -158,6 +171,8 @@ export async function runTutorTurn(
     const shape = DrawShapeSchema.safeParse(object);
     if (say.success) {
       emit({ type: 'say', text: say.data.say });
+    } else if (!draws) {
+      return;
     } else if (erase.success) {
       const ids = erase.data.ids.flatMap(nameOf);
       if (ids.length === 0) return;
@@ -165,8 +180,9 @@ export async function runTutorTurn(
       store({ remove: ids });
     } else if (shape.success) {
       const id = shape.data.id.slice(0, 50);
+      const drawn = board.allowed(input.pageId, { ...shape.data, id: `${turn}${id}` });
+      if (drawn === null) return;
       drawnNow.add(id);
-      const drawn = { ...shape.data, id: `${turn}${id}` };
       emit({ type: 'shape', pageId: input.pageId, shape: drawn });
       store({ upsert: [{ pageId: input.pageId, shape: drawn }] });
     } else {

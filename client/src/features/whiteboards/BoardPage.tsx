@@ -7,11 +7,12 @@ import {
   useState,
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BoardStore, Placed } from '@/features/whiteboards/boardStore';
-import { INK } from '@/features/whiteboards/colours';
+import { INK, paperStyle } from '@/features/whiteboards/colours';
 import {
   boxAround,
   insideLoop,
@@ -20,6 +21,7 @@ import {
   type Point,
 } from '@/features/whiteboards/geometry';
 import { ArrowHeads, FormulaView, ShapeView } from '@/features/whiteboards/ShapeView';
+import { cn } from '@/lib/utils';
 import { NO_PRESSURE, strokePath } from '@/features/whiteboards/strokePath';
 import {
   ERASER_RADIUS,
@@ -31,6 +33,8 @@ import {
 import {
   PAGE_WIDTH,
   STROKE_VALUES_MAX,
+  type Box,
+  type Paper,
   type Shape,
   type WhiteboardPageView,
 } from '@api-types/whiteboards';
@@ -45,7 +49,18 @@ export interface PointerWatch {
   cancelDrawing: (() => void) | null;
 }
 
+/** An area marked for the AI. `saved`: the AI now draws in it, and only there. */
+export interface Marked {
+  box: Box;
+  saved: boolean;
+}
+
 interface PageProps {
+  paper: Paper;
+  marked: Marked | null;
+  onMark: (pageId: string, box: Box) => void;
+  /** What can be done with the marked area. */
+  markMenu: ReactNode;
   store: BoardStore;
   page: WhiteboardPageView;
   number: number;
@@ -122,7 +137,7 @@ function TextBox({ draft, onDone }: { draft: TextDraft; onDone: (text: string) =
       value={text}
       maxLength={2000}
       rows={lines.length}
-      className="absolute z-10 resize-none overflow-hidden rounded-sm border-2 border-dashed border-blue-600 bg-white/90 p-0 leading-[1.3] outline-none"
+      className="absolute z-10 resize-none overflow-hidden rounded-sm border-2 border-dashed border-blue-600 bg-(--board-paper) p-0 leading-[1.3] outline-none"
       style={{
         left: draft.x - 2,
         top: draft.y - 2,
@@ -157,8 +172,23 @@ type Doing =
   | { kind: 'loop'; points: Point[] }
   | { kind: 'move'; from: Point; dx: number; dy: number };
 
+const MARKING = {
+  fill: 'rgb(37 99 235 / 0.06)',
+  'fill-opacity': '1',
+  stroke: '#2563eb',
+  'stroke-width': '3',
+  'stroke-dasharray': '10 8',
+};
+
 const loopPath = (points: readonly Point[]): string =>
   points.map(({ x, y }, i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+
+const markedBox = (from: Point, to: Point): Box => ({
+  x: Math.round(Math.max(0, Math.min(from.x, to.x))),
+  y: Math.round(Math.max(0, Math.min(from.y, to.y))),
+  w: Math.round(Math.abs(to.x - from.x)),
+  h: Math.round(Math.abs(to.y - from.y)),
+});
 
 function drawnShape(tool: ToolState, from: Point, to: Point): Shape | null {
   if (Math.hypot(to.x - from.x, to.y - from.y) < 8) {
@@ -200,6 +230,10 @@ function drawnShape(tool: ToolState, from: Point, to: Point): Shape | null {
 export const BoardPage = memo(function BoardPage({
   store,
   page,
+  paper,
+  marked,
+  onMark,
+  markMenu,
   number,
   tool,
   watch,
@@ -333,6 +367,7 @@ export const BoardPage = memo(function BoardPage({
       case 'arrow':
       case 'rect':
       case 'ellipse':
+      case 'block':
         return { kind: 'shape', from: point, to: point };
     }
   };
@@ -399,15 +434,14 @@ export const BoardPage = memo(function BoardPage({
         stroke: 'none',
       });
     } else if (now.kind === 'loop') {
-      showLive(loopPath(now.points), {
-        fill: 'rgb(37 99 235 / 0.06)',
-        'fill-opacity': '1',
-        stroke: '#2563eb',
-        'stroke-width': '3',
-        'stroke-dasharray': '10 8',
-      });
+      showLive(loopPath(now.points), MARKING);
     } else if (now.kind === 'shape') {
-      setPreview(drawnShape(tool, now.from, now.to));
+      if (tool.tool === 'block') {
+        const { x, y, w, h } = markedBox(now.from, now.to);
+        showLive(`M${String(x)} ${String(y)}h${String(w)}v${String(h)}h${String(-w)}Z`, MARKING);
+      } else {
+        setPreview(drawnShape(tool, now.from, now.to));
+      }
     } else if (now.kind === 'move') {
       setMoving({ dx: now.dx, dy: now.dy });
     }
@@ -459,6 +493,11 @@ export const BoardPage = memo(function BoardPage({
       commitStroke(now.points);
     } else if (now.kind === 'erase') {
       store.apply({ remove: [...now.ids] });
+    } else if (now.kind === 'shape' && tool.tool === 'block') {
+      const box = markedBox(now.from, now.to);
+      if (box.w >= 60 && box.h >= 60) {
+        onMark(page.id, box);
+      }
     } else if (now.kind === 'shape') {
       const shape = drawnShape(tool, now.from, now.to);
       if (shape !== null) {
@@ -473,7 +512,13 @@ export const BoardPage = memo(function BoardPage({
         .filter(({ shape }) => (tapped ? touches(shape, first, 8) : insideLoop(shape, points)))
         .map(({ id }) => id);
       onSelect(page.id, tapped ? found.slice(-1) : found);
-    } else if (now.dx !== 0 || now.dy !== 0) {
+    } else if (Math.hypot(now.dx, now.dy) < 4) {
+      // A tap on the selected text writes in it again.
+      const { shape } = store.on(page.id).find(({ id }) => id === selected[0]) ?? {};
+      if (selected.length === 1 && shape?.op === 'write') {
+        setDraft({ ...shape, colour: shape.color });
+      }
+    } else {
       store.apply({
         upsert: store
           .on(page.id)
@@ -518,7 +563,7 @@ export const BoardPage = memo(function BoardPage({
       data-page-id={page.id}
       role="group"
       aria-label={t('whiteboards.pageNumber', { number })}
-      className="relative mx-auto bg-white shadow-sm ring-1 ring-black/10 [contain:layout_paint] [content-visibility:auto]"
+      className="relative mx-auto bg-(--board-paper) shadow-sm ring-1 ring-foreground/10 [contain:layout_paint] [content-visibility:auto]"
       style={{
         width: 'calc(1600px * var(--board-scale))',
         height: `calc(${String(page.height)}px * var(--board-scale))`,
@@ -533,6 +578,7 @@ export const BoardPage = memo(function BoardPage({
           width: PAGE_WIDTH,
           height: page.height,
           transform: 'scale(var(--board-scale))',
+          ...(page.backgroundUrl === null ? paperStyle(paper) : {}),
           cursor: tool.tool === 'text' ? 'text' : 'crosshair',
         }}
         onPointerDown={onPointerDown}
@@ -548,7 +594,7 @@ export const BoardPage = memo(function BoardPage({
             loading="lazy"
             draggable={false}
             onError={onPictureError}
-            className="pointer-events-none absolute inset-0 size-full"
+            className="board-document pointer-events-none absolute inset-0 size-full"
           />
         )}
         <PageShapes
@@ -582,6 +628,36 @@ export const BoardPage = memo(function BoardPage({
             />
           )}
         </svg>
+        {marked === null ? null : (
+          <>
+            <div
+              className={cn(
+                'pointer-events-none absolute rounded-lg border-[3px] border-dashed border-primary',
+                marked.saved ? '' : 'bg-primary/5',
+              )}
+              style={{
+                left: marked.box.x,
+                top: marked.box.y,
+                width: marked.box.w,
+                height: marked.box.h,
+              }}
+            />
+            {/* In screen size whatever the zoom: the page's own scale is undone here. */}
+            <div
+              className="absolute z-10 origin-top-left cursor-default"
+              style={{
+                left: `clamp(0px, ${String(marked.box.x)}px, calc(1600px - 340px / var(--board-scale)))`,
+                top: `max(0px, calc(${String(marked.box.y)}px - 52px / var(--board-scale)))`,
+                transform: 'scale(calc(1 / var(--board-scale)))',
+              }}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+              }}
+            >
+              {markMenu}
+            </div>
+          </>
+        )}
         {draft === null ? null : <TextBox key={draft.id} draft={draft} onDone={finishText} />}
       </div>
     </div>

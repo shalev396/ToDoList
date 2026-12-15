@@ -1,7 +1,14 @@
 /** Request shapes of the whiteboard routes (zod 4). Strict: an unknown key is a 400. */
 import { z } from 'zod';
 
-import { PAGES_MAX, SHAPES_PER_WRITE, ShapeId, ShapeSchema } from '../types/whiteboards.js';
+import {
+  AiBlockSchema,
+  PAGES_MAX,
+  PAPERS,
+  SHAPES_PER_WRITE,
+  ShapeId,
+  ShapeSchema,
+} from '../types/whiteboards.js';
 
 const Id = z.string().min(1).max(100);
 const Title = z.string().trim().min(1).max(200);
@@ -10,7 +17,12 @@ const Folder = z.string().trim().min(1).max(100).nullable();
 export const CreateWhiteboardBody = z.strictObject({ title: Title, folder: Folder.optional() });
 
 export const UpdateWhiteboardBody = z
-  .strictObject({ title: Title.optional(), folder: Folder.optional() })
+  .strictObject({
+    title: Title.optional(),
+    folder: Folder.optional(),
+    paper: z.enum(PAPERS).optional(),
+    block: AiBlockSchema.nullable().optional(),
+  })
   .refine((body) => Object.keys(body).length > 0, 'At least one change is required');
 
 export const ChangesQuery = z.object({ since: z.coerce.number().int().min(0).default(0) });

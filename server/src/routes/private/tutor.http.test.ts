@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { startApiHarness, type ApiHarness } from '../../testing/apiHarness.js';
 import type { OpenRouterFetch } from '../../classes/ai/openRouter.js';
 import type { AiKeyStatus, TutorEvent } from '../../types/ai.js';
-import type { WhiteboardDetail } from '../../types/whiteboards.js';
+import { isInside, shapeBox, type WhiteboardDetail } from '../../types/whiteboards.js';
 
 const KEY = `sk-or-v1-${'0a1b2c3d'.repeat(8)}`;
 
@@ -177,6 +177,40 @@ describe('the tutor', () => {
       const { events } = await ask({ prompt: 'hi' });
       assert.deepEqual(events[0], { type: 'error', code: expected });
     }
+  });
+
+  it('draws only inside the block the member marked, and erases nothing outside it', async () => {
+    status = 200;
+    const pageId = board.pages[0]?.id ?? '';
+    const path = `/api/private/workspaces/${wid}/whiteboards/${board.id}`;
+    const mark = (block: unknown): ReturnType<ApiHarness['call']> =>
+      api.call('PATCH', path, { token, body: { block } });
+    const block = { pageId, x: 100, y: 1000, w: 600, h: 300 };
+    assert.equal((await mark({ ...block, pageId: 'elsewhere' })).status, 400);
+    assert.equal((await mark(block)).status, 200);
+    pieces = [
+      '{"ops":[\n{"say":"In here."},\n{"op":"rect","id":"in","x":120,"y":1020,"w":200,"h":100},\n',
+      '{"op":"rect","id":"out","x":120,"y":100,"w":200,"h":100},\n',
+      '{"op":"write","id":"t","x":500,"y":1250,"text":"a line too far right","size":40}\n]}',
+    ];
+    const { events } = await ask({ prompt: 'hi' });
+    const shapes = events.flatMap((event) => (event.type === 'shape' ? [event.shape] : []));
+    assert.deepEqual(
+      shapes.map(({ op }) => op),
+      ['rect', 'write'],
+    );
+    assert.ok(shapes.every((shape) => isInside(shapeBox(shape), block)));
+    assert.match(seen.at(-1)?.body ?? '', /"response_format":\{"type":"json_object"\}/);
+    assert.equal((await mark(null)).status, 200);
+  });
+
+  it('only talks when chatting', async () => {
+    pieces = [
+      '{"ops":[{"say":"It is $\\frac{1}{2}$."},{"op":"rect","id":"r","x":50,"y":50,"w":90,"h":90}]}',
+    ];
+    const { events } = await ask({ action: 'chat', prompt: 'what is this?' });
+    assert.deepEqual(events[0], { type: 'say', text: 'It is $\\frac{1}{2}$.' });
+    assert.ok(events.every(({ type }) => type !== 'shape'));
   });
 
   it('is the owner’s alone, with a valid token', async () => {

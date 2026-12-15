@@ -12,7 +12,8 @@ export type TutorModel = (typeof TUTOR_MODELS)[number]['id'];
 export const TUTOR_MODEL_IDS = TUTOR_MODELS.map(({ id }) => id) as [TutorModel, ...TutorModel[]];
 export const DEFAULT_TUTOR_MODEL: TutorModel = TUTOR_MODELS[0].id;
 
-export const TUTOR_ACTIONS = ['ask', 'hint', 'next', 'check', 'explain'] as const;
+/** `chat` only talks; the others draw. */
+export const TUTOR_ACTIONS = ['ask', 'hint', 'next', 'check', 'explain', 'chat'] as const;
 export type TutorAction = (typeof TUTOR_ACTIONS)[number];
 
 /** All anyone is ever told about a saved key: never the key, nor any part of it. */

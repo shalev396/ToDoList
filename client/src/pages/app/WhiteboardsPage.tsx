@@ -88,6 +88,11 @@ function Boards({ workspaceId }: { workspaceId: string }) {
                     {board.title}
                   </span>
                   <span className="block text-xs text-muted-foreground">
+                    {board.folder === null ? null : (
+                      <>
+                        <bdi>{board.folder}</bdi> ·{' '}
+                      </>
+                    )}
                     {t('whiteboards.pages', { count: board.pageCount })} ·{' '}
                     {day.format(new Date(board.updatedAt))}
                   </span>

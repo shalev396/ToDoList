@@ -23,6 +23,12 @@ import {
   PAGE_HEIGHT_MAX,
   PAGE_WIDTH,
   PAGES_MAX,
+  fitInBlock,
+  isInside,
+  shapeBox,
+  type AiBlock,
+  type DrawShape,
+  type Paper,
   type Shape,
   type ShapeAuthor,
   type WhiteboardChanges,
@@ -118,8 +124,8 @@ export class Whiteboard {
   }
 
   toView(): WhiteboardView {
-    const { id, title, folder, pageCount, createdAt, updatedAt } = this.#data;
-    return { id, title, folder, pageCount, createdAt, updatedAt };
+    const { id, title, folder, pageCount, paper, block, createdAt, updatedAt } = this.#data;
+    return { id, title, folder, pageCount, paper, block, createdAt, updatedAt };
   }
 
   async detail(): Promise<WhiteboardDetail> {
@@ -176,7 +182,17 @@ export class Whiteboard {
   async update(patch: {
     title?: string | undefined;
     folder?: string | null | undefined;
+    paper?: Paper | undefined;
+    block?: AiBlock | null | undefined;
   }): Promise<Whiteboard> {
+    const { block } = patch;
+    if (
+      block !== null &&
+      block !== undefined &&
+      !(await this.pages()).some(({ id }) => id === block.pageId)
+    ) {
+      throw new ValidationError('block.pageId: not a page of this whiteboard');
+    }
     const row = await (await getWhiteboardRepository()).update(this.#scope, this.id, patch);
     if (row === null) throw new NotFoundError();
     return new Whiteboard(this.#scope, row);
@@ -225,6 +241,33 @@ export class Whiteboard {
       this.#scope,
       this.id,
       pages.map((page, index) => ({ ...page, order: last + index + 1 })),
+    );
+  }
+
+  /** Where the tutor and agents may draw; null: anywhere. */
+  get block(): AiBlock | null {
+    return this.#data.block;
+  }
+
+  /** What the tutor or an agent asked to draw, as it may be: null when it is outside the block. */
+  allowed(pageId: string, shape: DrawShape): DrawShape | null {
+    const { block } = this.#data;
+    if (block === null) return shape;
+    return pageId === block.pageId ? fitInBlock(shape, block) : null;
+  }
+
+  /** The ids the tutor or an agent may erase: not the member's own, and none outside the block. */
+  async erasable(): Promise<Set<string>> {
+    const { block } = this.#data;
+    return new Set(
+      (await this.objects())
+        .filter(
+          ({ author, pageId, shape }) =>
+            author !== 'user' &&
+            shape !== null &&
+            (block === null || (pageId === block.pageId && isInside(shapeBox(shape), block))),
+        )
+        .map(({ id }) => id),
     );
   }
 

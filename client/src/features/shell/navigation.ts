@@ -22,6 +22,8 @@ export interface NavEntry {
   shortcutKey?: string;
   /** Muted text at the end of the row (a non-owner's role). */
   trailing?: string;
+  /** A small label after the name: what is new. */
+  badge?: string;
   /** Active on sub-pages too (settings/members). */
   matchPrefix?: boolean;
   /** A topic's page: editors rename and delete it from its row. */
@@ -95,6 +97,7 @@ export function buildNavigation({
         to: pathTo(ROUTES.WHITEBOARDS, language),
         icon: NotebookPen,
         shortcutKey: 'b',
+        badge: t('whiteboards.badge'),
         matchPrefix: true,
       },
       {

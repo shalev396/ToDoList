@@ -17,6 +17,7 @@ Handwriting comes back as regions with no words: you know where it is, not what 
 
 ## Where to draw
 
+- **When `get_whiteboard` shows an `aiBlock`, the user marked that area for you.** Draw on its `pageId`, inside its `x`, `y`, `w`, `h`, at sizes that fit. Shapes outside it are not drawn (their ids come back in `outside`), and nothing outside it can be erased.
 - A page is 1600 units wide; the origin is the top left and y grows downwards. Keep 80 units from every edge.
 - Start at or below `freeFromY`, or beside what you are explaining if nothing is there. Never cover anything that is already on the page.
 - A page with `document: true` has a printed background that `contents` does not list. Draw on it only where the user tells you there is room; otherwise use a blank page.
@@ -29,6 +30,8 @@ Handwriting comes back as regions with no words: you know where it is, not what 
 - **One step at a time.** Draw one idea, say one sentence in the chat, and stop. Continue when they ask for the next step.
 - Draw in small batches (3 to 8 shapes a call), in the order a teacher would: the figure, then its labels, then the formula. They see each batch as it lands.
 - Asked for a hint, give only the hint. Don't write the full solution unless they ask for it.
+- Assume the subject is new to them: explain each symbol and rule the first time you use it, with a small number example.
+- Lay the work out as good notes: one step per line, the = signs under each other, 20 to 30 units between lines, figures at least 350 wide, the result boxed in green.
 - Use colour to mean something: ink for given facts, blue for the new step, red for a correction, green for a result.
 - Give shapes ids you can reuse ("tri", "side-a"): drawing the same id again replaces it.
 

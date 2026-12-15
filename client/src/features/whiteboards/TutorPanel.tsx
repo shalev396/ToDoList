@@ -3,17 +3,21 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
+  BookOpenText,
   CircleHelp,
+  GraduationCap,
   Lightbulb,
   SendHorizontal,
   Sparkles,
   Square,
   SquareCheckBig,
+  SquareDashed,
   X,
 } from 'lucide-react';
 import { useAiKey } from '@/api/queries/whiteboards';
 import { Button } from '@/components/ui/button';
 import { isRtl } from '@/features/whiteboards/direction';
+import { RichText } from '@/features/whiteboards/RichText';
 import { useLanguage } from '@/hooks/useLanguage';
 import { cn } from '@/lib/utils';
 import { pathTo, ROUTES } from '@/router/routes';
@@ -23,6 +27,8 @@ export interface TutorMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  /** The part of the page that was asked about. */
+  picture?: string;
   error?: TutorErrorCode;
   /** Seconds to the first stroke, and the step's cost in US dollars. */
   timing?: { first: number | null; cost: number | null };
@@ -34,6 +40,11 @@ const QUICK: readonly { action: TutorAction; icon: typeof Lightbulb }[] = [
   { action: 'check', icon: SquareCheckBig },
   { action: 'explain', icon: CircleHelp },
 ];
+
+const CHATS = [
+  { id: 'notes', icon: BookOpenText },
+  { id: 'quiz', icon: GraduationCap },
+] as const;
 
 function NoKey({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
@@ -62,6 +73,11 @@ export function TutorPanel({
   workspaceId,
   messages,
   busy,
+  given,
+  attached,
+  onDetach,
+  blocked,
+  onUnblock,
   onAsk,
   onStop,
   onClose,
@@ -69,13 +85,30 @@ export function TutorPanel({
   workspaceId: string;
   messages: readonly TutorMessage[];
   busy: boolean;
-  onAsk: (action: TutorAction, prompt: string) => void;
+  /** Goes up each time a part of the page is given to the tutor. */
+  given: number;
+  /** A part of the page to talk about, as a picture. */
+  attached: string | null;
+  onDetach: () => void;
+  /** The tutor draws only in the marked area. */
+  blocked: boolean;
+  onUnblock: () => void;
+  onAsk: (action: TutorAction, prompt: string, label?: string) => void;
   onStop: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { data: key } = useAiKey(workspaceId);
   const [prompt, setPrompt] = useState('');
+  const [talk, setTalk] = useState(false);
+  const chatting = talk || attached !== null;
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Not on opening a board: a tablet's keyboard would come up.
+  useEffect(() => {
+    if (given > 0) {
+      box.current?.focus();
+    }
+  }, [given]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' });
@@ -88,14 +121,14 @@ export function TutorPanel({
       return;
     }
     setPrompt('');
-    onAsk('ask', text);
+    onAsk(chatting ? 'chat' : 'ask', text);
   };
   const model = TUTOR_MODELS.find(({ id }) => id === key?.model)?.label;
 
   return (
     <aside
       aria-label={t('whiteboards.tutor.title')}
-      className="flex h-[45%] w-full shrink-0 flex-col border-t bg-card md:h-auto md:w-80 md:border-s md:border-t-0 xl:w-96"
+      className="flex h-[45%] w-full shrink-0 flex-col border-t bg-card pb-[env(safe-area-inset-bottom)] lg:h-auto lg:w-80 lg:border-s lg:border-t-0 2xl:w-96"
     >
       <header className="flex items-center gap-2 border-b px-3 py-1.5">
         <Sparkles className="size-4 text-primary" aria-hidden="true" />
@@ -133,7 +166,14 @@ export function TutorPanel({
                   message.role === 'user' && 'self-end rounded-lg bg-sunken px-3 py-2',
                 )}
               >
-                {message.text}
+                {message.picture === undefined ? null : (
+                  <img
+                    src={message.picture}
+                    alt=""
+                    className="mb-2 max-h-32 max-w-full rounded-md object-contain"
+                  />
+                )}
+                <RichText text={message.text} />
                 {message.error === undefined ? null : (
                   <p role="alert" className="text-destructive">
                     {t(`whiteboards.tutor.errors.${message.error}`)}
@@ -151,7 +191,7 @@ export function TutorPanel({
         )}
         {busy ? (
           <p className="mt-3 animate-pulse text-sm text-muted-foreground motion-reduce:animate-none">
-            {t('whiteboards.tutor.writing')}
+            {t(chatting ? 'whiteboards.tutor.thinking' : 'whiteboards.tutor.writing')}
           </p>
         ) : null}
         <div ref={end} />
@@ -159,29 +199,112 @@ export function TutorPanel({
 
       {key?.connected === false ? null : (
         <div className="flex flex-col gap-2 border-t p-3">
-          <div className="grid grid-cols-2 gap-1.5">
-            {QUICK.map(({ action, icon: Icon }) => (
+          <div className="flex items-center gap-1.5">
+            <div
+              role="group"
+              aria-label={t('whiteboards.tutor.mode')}
+              className="flex flex-1 rounded-md bg-sunken p-0.5"
+            >
+              {([false, true] as const).map((value) => (
+                <button
+                  key={String(value)}
+                  type="button"
+                  aria-pressed={chatting === value}
+                  className={cn(
+                    'min-h-9 flex-1 rounded-sm px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-7',
+                    chatting === value ? 'bg-card font-medium shadow-sm' : 'text-muted-foreground',
+                  )}
+                  onClick={() => {
+                    setTalk(value);
+                    if (!value) {
+                      onDetach();
+                    }
+                  }}
+                >
+                  {t(value ? 'whiteboards.tutor.talk' : 'whiteboards.tutor.draw')}
+                </button>
+              ))}
+            </div>
+          </div>
+          {attached === null ? null : (
+            <div className="flex items-center gap-2 rounded-md border p-1.5 text-sm">
+              <img src={attached} alt="" className="h-12 max-w-24 rounded-sm object-contain" />
+              <span className="min-w-0 flex-1 text-muted-foreground">
+                {t('whiteboards.tutor.attached')}
+              </span>
               <Button
-                key={action}
                 type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  onAsk(action, prompt.trim());
-                  setPrompt('');
-                }}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('whiteboards.tutor.detach')}
+                onClick={onDetach}
               >
-                <Icon
-                  aria-hidden="true"
-                  className={action === 'next' ? 'rtl:-scale-x-100' : undefined}
-                />
-                {t(`whiteboards.tutor.actions.${action}`)}
+                <X />
               </Button>
-            ))}
+            </div>
+          )}
+          {blocked && !chatting ? (
+            <div className="flex items-center gap-2 rounded-md border border-dashed border-primary p-1.5 text-sm">
+              <SquareDashed className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="min-w-0 flex-1">{t('whiteboards.block.on')}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('whiteboards.block.clear')}
+                onClick={onUnblock}
+              >
+                <X />
+              </Button>
+            </div>
+          ) : null}
+          <div className="grid grid-cols-2 gap-1.5">
+            {chatting
+              ? CHATS.map(({ id, icon: Icon }) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      onAsk(
+                        'chat',
+                        t(`whiteboards.tutor.${id}Prompt`),
+                        t(`whiteboards.tutor.${id}`),
+                      );
+                    }}
+                  >
+                    <Icon aria-hidden="true" />
+                    {t(`whiteboards.tutor.${id}`)}
+                  </Button>
+                ))
+              : null}
+            {chatting
+              ? null
+              : QUICK.map(({ action, icon: Icon }) => (
+                  <Button
+                    key={action}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      onAsk(action, prompt.trim());
+                      setPrompt('');
+                    }}
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className={action === 'next' ? 'rtl:-scale-x-100' : undefined}
+                    />
+                    {t(`whiteboards.tutor.actions.${action}`)}
+                  </Button>
+                ))}
           </div>
           <form onSubmit={submit} className="flex items-end gap-2">
             <textarea
+              ref={box}
               dir="auto"
               rows={2}
               maxLength={4000}

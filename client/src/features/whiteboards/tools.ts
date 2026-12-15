@@ -9,7 +9,9 @@ export type ToolName =
   | 'line'
   | 'arrow'
   | 'rect'
-  | 'ellipse';
+  | 'ellipse'
+  /** Marks an area for the AI. */
+  | 'block';
 
 export interface ToolState {
   tool: ToolName;

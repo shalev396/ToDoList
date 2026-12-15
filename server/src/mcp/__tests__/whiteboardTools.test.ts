@@ -89,6 +89,45 @@ describe('whiteboard tools', () => {
     assert.deepEqual((structured(erased) as { erased: string[] }).erased, ['tri']);
   });
 
+  it('draw and erase only inside the area the member marked', async () => {
+    const { whiteboard, pageId } = structured(
+      await call(viewerKey, 'create_whiteboard', { title: 'Marked' }),
+    ) as { whiteboard: { id: string }; pageId: string };
+    const { id } = whiteboard;
+    const rect = (name: string, y: number): object => ({
+      op: 'rect',
+      id: name,
+      x: 200,
+      y,
+      w: 100,
+      h: 100,
+    });
+    const draw = async (...shapes: object[]): Promise<unknown> =>
+      structured(await call(viewerKey, 'draw_on_whiteboard', { id, pageId, shapes }));
+    await draw(rect('before', 100));
+
+    const { Whiteboard } = await import('../../classes/whiteboard/Whiteboard.js');
+    const { Caller } = await import('../../classes/base/Caller.js');
+    const { Actor } = await import('../../classes/base/Actor.js');
+    const caller = await Caller.enter(team.workspace.id, Actor.user(team.viewer.id));
+    assert.ok(caller);
+    const block = { pageId, x: 100, y: 1000, w: 500, h: 400 };
+    await (await Whiteboard.find(caller, id)).update({ block });
+
+    const read = structured(await call(viewerKey, 'get_whiteboard', { id })) as {
+      aiBlock: unknown;
+    };
+    assert.deepEqual(read.aiBlock, block);
+    const { drawn, outside } = (await draw(rect('in', 1100), rect('out', 1350))) as {
+      drawn: number;
+      outside: string[];
+    };
+    assert.deepEqual([drawn, outside], [1, ['out']]);
+    const shapeIds = ['before', 'in'];
+    const erased = await call(viewerKey, 'erase_from_whiteboard', { id, shapeIds });
+    assert.deepEqual((structured(erased) as { erased: string[] }).erased, ['in']);
+  });
+
   it('never reach another member’s board, the workspace owner’s agent included', async () => {
     const { whiteboard } = structured(
       await call(viewerKey, 'create_whiteboard', { title: 'Private' }),

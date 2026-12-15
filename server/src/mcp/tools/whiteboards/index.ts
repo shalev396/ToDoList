@@ -3,7 +3,12 @@ import { z } from 'zod';
 
 import { freeFrom, placedOn } from '../../../classes/whiteboard/layout.js';
 import { Whiteboard } from '../../../classes/whiteboard/Whiteboard.js';
-import { DrawShapeSchema, SHAPE_AUTHORS, ShapeId } from '../../../types/whiteboards.js';
+import {
+  AiBlockSchema,
+  DrawShapeSchema,
+  SHAPE_AUTHORS,
+  ShapeId,
+} from '../../../types/whiteboards.js';
 import { defineTool, type ToolContext, type ToolDef } from '../../tool.js';
 import { itemCaller } from '../itemViews.js';
 
@@ -64,6 +69,9 @@ const getWhiteboard = defineTool({
       z.object({ id: z.string(), number: z.number(), height: z.number(), document: z.boolean() }),
     ),
     documents: z.array(z.object({ id: z.string(), title: z.string(), kind: z.string() })),
+    aiBlock: AiBlockSchema.nullable().describe(
+      'When set, the only area (and page) you may draw or erase in: the member marked it for you',
+    ),
     page: z.object({
       id: z.string(),
       freeFromY: z.number(),
@@ -100,6 +108,7 @@ const getWhiteboard = defineTool({
           document: backgroundKey !== null,
         })),
         documents: documents.map(({ id, title, kind }) => ({ id, title, kind })),
+        aiBlock: board.block,
         page: { id: pageId, freeFromY: freeFrom(contents), contents },
       },
       target: target(board.id),
@@ -134,23 +143,27 @@ const drawOnWhiteboard = defineTool({
   name: 'draw_on_whiteboard',
   title: 'Draw on a whiteboard',
   description:
-    'Draws shapes on one page; a member with the whiteboard open sees them appear. A shape whose id is already there replaces it. Shapes: write (x,y top left of the text; a letter is about size × 0.5 wide, a line size × 1.3 high; \\n breaks lines), math (TeX, without $), line (arrow, dash), rect, ellipse, path (absolute commands M L H V C Q A Z). Colours: ink, blue, red, green, gray; fill is a light tint. The page is 1600 wide: keep 40 of margin, body text 36–44, nothing on top of what get_whiteboard lists.',
+    'Draws shapes on one page; a member with the whiteboard open sees them appear. A shape whose id is already there replaces it. Shapes: write (x,y top left of the text; a letter is about size × 0.5 wide, a line size × 1.3 high; \\n breaks lines), math (TeX, without $), line (arrow, dash), rect, ellipse, path (absolute commands M L H V C Q A Z). Colours: ink, blue, red, green, gray; fill is a light tint. The page is 1600 wide: keep 40 of margin, body text 36–44, nothing on top of what get_whiteboard lists. When get_whiteboard shows an aiBlock, draw only inside it: text that nearly fits is made to fit, and the ids of what does not are returned in outside and not drawn.',
   toolset: 'whiteboards',
   inputSchema: z.strictObject({
     id: BoardId,
     pageId: PageId,
     shapes: z.array(DrawShapeSchema).min(1).max(60),
   }),
-  outputSchema: z.object({ drawn: z.number(), rev: z.number() }),
+  outputSchema: z.object({ drawn: z.number(), outside: z.array(z.string()), rev: z.number() }),
   annotations: DRAWS,
   scopes: ['whiteboards:write'],
   minRole: 'viewer',
   async handler(ctx, { id, pageId, shapes }) {
     const board = await find(ctx, id);
-    const rev = await board.write('agent', {
-      upsert: shapes.map((shape) => ({ pageId, shape })),
+    const upsert = shapes.flatMap((asked) => {
+      const shape = board.allowed(pageId, asked);
+      return shape === null ? [] : [{ pageId, shape }];
     });
-    return { output: { drawn: shapes.length, rev }, target: target(board.id) };
+    const drawn = new Set(upsert.map(({ shape }) => shape.id));
+    const rev = await board.write('agent', { upsert });
+    const outside = shapes.map(({ id: shapeId }) => shapeId).filter((it) => !drawn.has(it));
+    return { output: { drawn: upsert.length, outside, rev }, target: target(board.id) };
   },
 });
 
@@ -167,10 +180,8 @@ const eraseFromWhiteboard = defineTool({
   minRole: 'viewer',
   async handler(ctx, { id, shapeIds }) {
     const board = await find(ctx, id);
-    const asked = new Set(shapeIds);
-    const erased = (await board.objects())
-      .filter((object) => asked.has(object.id) && object.author !== 'user')
-      .map((object) => object.id);
+    const mine = await board.erasable();
+    const erased = [...new Set(shapeIds)].filter((shapeId) => mine.has(shapeId));
     await board.write('agent', { remove: erased });
     return { output: { erased }, target: target(board.id) };
   },

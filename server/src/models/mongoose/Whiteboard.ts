@@ -43,6 +43,8 @@ const boardSchema = new mongoose.Schema<Stored<WhiteboardData>>(
     ...scopeFields,
     title: { type: String, required: true },
     folder: { type: String, default: null },
+    paper: { type: String, default: 'blank' },
+    block: { type: mongoose.Schema.Types.Mixed, default: null },
     rev: { type: Number, default: 0 },
     pageCount: { type: Number, default: 0 },
     drawnAt: { type: Date, default: null },
@@ -146,6 +148,9 @@ function toBoard(doc: Stored<WhiteboardData>): WhiteboardData {
     ...only(doc),
     title: doc.title,
     folder: doc.folder ?? null,
+    // Boards from before there was a choice have neither.
+    paper: (doc as Partial<WhiteboardData>).paper ?? 'blank',
+    block: doc.block ?? null,
     rev: doc.rev,
     pageCount: doc.pageCount,
     drawnAt: doc.drawnAt ?? null,
@@ -235,6 +240,8 @@ export const WhiteboardRepository: IWhiteboardRepository = {
     const set: Record<string, unknown> = {};
     if (patch.title !== undefined) set['title'] = patch.title;
     if (patch.folder !== undefined) set['folder'] = patch.folder;
+    if (patch.paper !== undefined) set['paper'] = patch.paper;
+    if (patch.block !== undefined) set['block'] = patch.block;
     if (patch.stoppedAt !== undefined) set['stoppedAt'] = patch.stoppedAt;
     const doc = await WhiteboardMongoModel.findOneAndUpdate(
       { ...only(scope), _id: id },

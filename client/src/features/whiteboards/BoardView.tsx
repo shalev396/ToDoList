@@ -7,23 +7,26 @@ import {
   type CSSProperties,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  ChevronLeft,
   BookOpen,
   Ellipsis,
   FileDown,
   FileUp,
-  Maximize,
-  Minimize,
+  FolderInput,
+  Grid3x3,
+  MessageCircle,
+  PanelLeft,
   Plus,
   Sparkles,
   Trash2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/api/queries/keys';
 import {
   addPage,
   deletePage,
@@ -36,22 +39,34 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { BoardPage, PageShapes } from '@/features/whiteboards/BoardPage';
+import { BoardPage, PageShapes, type Marked } from '@/features/whiteboards/BoardPage';
+import { BoardSidebar } from '@/features/whiteboards/BoardSidebar';
 import { BoardStore } from '@/features/whiteboards/boardStore';
 import { BoardToolbar } from '@/features/whiteboards/BoardToolbar';
-import { ImportError, importPdf } from '@/features/whiteboards/importPdf';
+import { paperStyle } from '@/features/whiteboards/colours';
+import { FolderDialog } from '@/features/whiteboards/FolderDialog';
+import { ImportError, importFile } from '@/features/whiteboards/importPdf';
 import { NotabilityDialog } from '@/features/whiteboards/NotabilityDialog';
+import { pagePicture } from '@/features/whiteboards/pagePicture';
 import { storedTool, storeTool, type ToolState } from '@/features/whiteboards/tools';
 import { TutorPanel } from '@/features/whiteboards/TutorPanel';
 import { useBoardGestures } from '@/features/whiteboards/useBoardGestures';
 import { useTutor } from '@/features/whiteboards/useTutor';
-import { useLanguage } from '@/hooks/useLanguage';
 import { cn } from '@/lib/utils';
-import { pathTo, ROUTES } from '@/router/routes';
 import type { TutorAction } from '@api-types/ai';
-import { shapeBox, type Shape, type WhiteboardDetail } from '@api-types/whiteboards';
+import {
+  PAPERS,
+  shapeBox,
+  type AiBlock,
+  type Box,
+  type Paper,
+  type Shape,
+  type WhiteboardDetail,
+} from '@api-types/whiteboards';
 
 const POLL_LIVE_MS = 1000;
 const POLL_MS = 4000;
@@ -118,7 +133,15 @@ function useLiveChanges(
 }
 
 /** Every page on paper, for the browser's own "Save as PDF": sharp lines, real text, any language. */
-function PrintCopy({ board, store }: { board: WhiteboardDetail; store: BoardStore }) {
+function PrintCopy({
+  paper,
+  board,
+  store,
+}: {
+  paper: Paper;
+  board: WhiteboardDetail;
+  store: BoardStore;
+}) {
   return createPortal(
     <div className="board-print" dir="ltr">
       <style>{`
@@ -134,7 +157,13 @@ function PrintCopy({ board, store }: { board: WhiteboardDetail; store: BoardStor
       `}</style>
       {board.pages.map((page) => (
         <div key={page.id} style={{ height: `${String((page.height / 1600) * 209.9)}mm` }}>
-          <div style={{ width: 1600, height: page.height }}>
+          <div
+            style={{
+              width: 1600,
+              height: page.height,
+              ...(page.backgroundUrl === null ? paperStyle(paper) : {}),
+            }}
+          >
             {page.backgroundUrl === null ? null : (
               <img
                 src={page.backgroundUrl}
@@ -169,7 +198,6 @@ export function BoardView({
   reload: () => void;
 }) {
   const { t } = useTranslation();
-  const { language } = useLanguage();
   const [store] = useState(
     () => new BoardStore(board, (write) => writeShapes(workspaceId, board.id, write)),
   );
@@ -178,8 +206,22 @@ export function BoardView({
   const [tool, setTool] = useState<ToolState>(storedTool);
   const [selection, setSelection] = useState<{ pageId: string; ids: readonly string[] }>();
   const [current, setCurrent] = useState(board.pages[0]?.id ?? '');
-  const [tutorOpen, setTutorOpen] = useState(true);
-  const [full, setFull] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+  // Upright on a tablet or a phone it would take half of the page: there it is opened when wanted.
+  const [tutorOpen, setTutorOpen] = useState(
+    () => window.matchMedia('(min-width: 1024px)').matches,
+  );
+  /** Goes up when an area was given to the tutor: what to say about it comes next. */
+  const [given, setGiven] = useState(0);
+  // Beside the page where there is width for it; on a tablet it opens over the page.
+  const [listOpen, setListOpen] = useState(() => window.matchMedia('(min-width: 1280px)').matches);
+  const [moving, setMoving] = useState(false);
+  const [paper, setPaper] = useState(board.paper);
+  /** The area the AI draws in, and one just marked that nothing was chosen for yet. */
+  const [block, setBlock] = useState(board.block);
+  const [mark, setMark] = useState<AiBlock | null>(null);
+  const [attached, setAttached] = useState<string | null>(null);
+  const blockSaved = useRef<Promise<unknown>>(Promise.resolve());
+  const queryClient = useQueryClient();
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
   const [printing, setPrinting] = useState(false);
   const [title, setTitle] = useState(board.title);
@@ -296,15 +338,101 @@ export function BoardView({
   };
   const tutor = useTutor(workspaceId, board.id, store, showShape);
 
-  const askTutor = (action: TutorAction, prompt: string) => {
-    const page = board.pages.find(({ id }) => id === current) ?? board.pages[0];
+  const change = async (patch: Parameters<typeof updateWhiteboard>[2]) => {
+    await updateWhiteboard(workspaceId, board.id, patch);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.whiteboards(workspaceId) });
+  };
+  const choosePaper = (next: Paper) => {
+    setPaper(next);
+    void change({ paper: next }).catch(() => {
+      setPaper(paper);
+    });
+  };
+  const saveBlock = (next: AiBlock | null) => {
+    setMark(null);
+    setBlock(next);
+    blockSaved.current = updateWhiteboard(workspaceId, board.id, { block: next }).catch(() => {
+      setBlock(block);
+      toast.error(t('whiteboards.block.failed'));
+    });
+  };
+  const sendToChat = async (area: AiBlock) => {
+    const page = board.pages.find(({ id }) => id === area.pageId);
     if (page === undefined) {
       return;
     }
-    const label = action === 'ask' ? prompt : t(`whiteboards.tutor.actions.${action}`);
-    const shown = action === 'ask' || prompt === '' ? label : `${label}: ${prompt}`;
-    void tutor.ask(action, prompt, shown, page);
+    const { picture } = await pagePicture(page.id, page.height, page.backgroundUrl, { crop: area });
+    if (picture === undefined) {
+      toast.error(t('whiteboards.tutor.errors.unavailable'));
+      return;
+    }
+    setMark(null);
+    setAttached(picture);
+    setTutorOpen(true);
+    setGiven(given + 1);
   };
+
+  const askTutor = async (action: TutorAction, prompt: string, short?: string) => {
+    const talks = action === 'chat';
+    const wanted = talks ? current : (block?.pageId ?? current);
+    const page = board.pages.find(({ id }) => id === wanted) ?? board.pages[0];
+    if (page === undefined) {
+      return;
+    }
+    const label =
+      action === 'ask' || talks ? (short ?? prompt) : t(`whiteboards.tutor.actions.${action}`);
+    const shown = action === 'ask' || talks || prompt === '' ? label : `${label}: ${prompt}`;
+    // The server holds the tutor to the area it has.
+    await blockSaved.current;
+    await tutor.ask(action, prompt, shown, page, {
+      picture: talks ? (attached ?? undefined) : undefined,
+      within: talks ? null : block,
+    });
+  };
+
+  const onMark = useCallback((pageId: string, box: Box) => {
+    setMark({ pageId, ...box });
+  }, []);
+  const area = mark ?? block;
+  const markedOn = (pageId: string): Marked | null =>
+    area?.pageId === pageId ? { box: area, saved: mark === null } : null;
+  const markMenu =
+    area === null ? null : (
+      <div dir="auto" className="flex items-center gap-1 rounded-lg border bg-card p-1 shadow-md">
+        {mark === null ? null : (
+          <Button
+            size="sm"
+            onClick={() => {
+              setAttached(null);
+              setTutorOpen(true);
+              setGiven(given + 1);
+              saveBlock(mark);
+            }}
+          >
+            <Sparkles />
+            {t('whiteboards.block.edit')}
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onClick={() => void sendToChat(area)}>
+          <MessageCircle />
+          {t('whiteboards.block.send')}
+        </Button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t('whiteboards.block.clear')}
+          onClick={() => {
+            if (mark === null) {
+              saveBlock(null);
+            } else {
+              setMark(null);
+            }
+          }}
+        >
+          <X />
+        </Button>
+      </div>
+    );
 
   const onPictureError = useRef(0);
   const refreshPictures = useCallback(() => {
@@ -321,10 +449,10 @@ export function BoardView({
   }, []);
 
   const [documents, setDocuments] = useState(false);
-  const importFile = async (file: File) => {
+  const addFile = async (file: File) => {
     setProgress({ done: 0, of: 0 });
     try {
-      await importPdf(workspaceId, board.id, file, (done, of) => {
+      await importFile(workspaceId, board.id, file, (done, of) => {
         setProgress({ done, of });
       });
       toast.success(t('whiteboards.import.done'));
@@ -354,223 +482,295 @@ export function BoardView({
     if (next === '') {
       setTitle(board.title);
     } else if (next !== board.title) {
-      void updateWhiteboard(workspaceId, board.id, { title: next });
+      void change({ title: next });
     }
   };
 
   return (
-    <div
-      className={cn(
-        'flex flex-col bg-sunken',
-        full ? 'fixed inset-0 z-40' : 'max-md:fixed max-md:inset-0 max-md:z-40 md:h-dvh',
-      )}
-    >
-      <div className="flex items-center gap-1 border-b bg-card px-2 py-1">
-        <Button asChild variant="ghost" size="icon-sm">
-          <Link to={pathTo(ROUTES.WHITEBOARDS, language)} aria-label={t('whiteboards.back')}>
-            <ChevronLeft className="rtl:-scale-x-100" />
-          </Link>
-        </Button>
-        <input
-          value={title}
-          dir="auto"
-          maxLength={200}
-          aria-label={t('whiteboards.name')}
-          className="min-w-0 flex-1 truncate rounded-sm bg-transparent px-1 py-1 text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
-          onChange={(event) => {
-            setTitle(event.target.value);
-          }}
-          onBlur={saveTitle}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.currentTarget.blur();
-            }
+    <div className="board-ink fixed inset-0 z-40 flex bg-sunken pt-[env(safe-area-inset-top)]">
+      {listOpen ? (
+        <BoardSidebar
+          workspaceId={workspaceId}
+          boardId={board.id}
+          onClose={() => {
+            setListOpen(false);
           }}
         />
-        <span
-          role="status"
-          className={cn(
-            'shrink-0 text-xs text-muted-foreground',
-            store.saveState === 'failed' && 'text-destructive',
-          )}
-        >
-          {progress === null
-            ? t(`whiteboards.save.${store.saveState}`)
-            : t('whiteboards.import.progress', { done: progress.done, of: progress.of })}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="max-sm:hidden"
-          aria-label={t('whiteboards.zoomOut')}
-          onClick={() => {
-            zoomTo(zoom / 1.25);
-          }}
-        >
-          <ZoomOut />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="max-sm:hidden"
-          aria-label={t('whiteboards.zoomIn')}
-          onClick={() => {
-            zoomTo(zoom * 1.25);
-          }}
-        >
-          <ZoomIn />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="max-md:hidden"
-          aria-label={t(full ? 'whiteboards.exitFull' : 'whiteboards.full')}
-          onClick={() => {
-            setFull(!full);
-          }}
-        >
-          {full ? <Minimize /> : <Maximize />}
-        </Button>
-        <Button
-          variant={tutorOpen ? 'secondary' : 'ghost'}
-          size="sm"
-          aria-pressed={tutorOpen}
-          onClick={() => {
-            setTutorOpen(!tutorOpen);
-          }}
-        >
-          <Sparkles />
-          <span className="max-sm:sr-only">{t('whiteboards.tutor.title')}</span>
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={t('whiteboards.more')}>
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              disabled={progress !== null}
-              onSelect={() => {
-                picker.current?.click();
-              }}
-            >
-              <FileUp />
-              {t('whiteboards.import.open')}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => {
-                setDocuments(true);
-              }}
-            >
-              <BookOpen />
-              {t('whiteboards.notability.open')}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void exportPdf()}>
-              <FileDown />
-              {t('whiteboards.export')}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={board.pages.length < 2 || store.on(current).length > 0}
-              onSelect={() => {
-                void deletePage(workspaceId, board.id, current).then(reload, () => undefined);
-              }}
-            >
-              <Trash2 />
-              {t('whiteboards.deletePage')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {documents ? (
-          <NotabilityDialog
-            workspaceId={workspaceId}
-            boardId={board.id}
-            sources={board.sources}
-            onChange={reload}
-            onClose={() => {
-              setDocuments(false);
+      ) : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-1 border-b bg-card px-2 py-1">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-expanded={listOpen}
+            aria-label={t(listOpen ? 'whiteboards.closeList' : 'whiteboards.openList')}
+            onClick={() => {
+              setListOpen(!listOpen);
+            }}
+          >
+            <PanelLeft className="rtl:-scale-x-100" />
+          </Button>
+          <input
+            value={title}
+            dir="auto"
+            maxLength={200}
+            aria-label={t('whiteboards.name')}
+            className="min-w-0 flex-1 truncate rounded-sm bg-transparent px-1 py-1 text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+            onChange={(event) => {
+              setTitle(event.target.value);
+            }}
+            onBlur={saveTitle}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.currentTarget.blur();
+              }
             }}
           />
-        ) : null}
-        <input
-          ref={picker}
-          type="file"
-          accept="application/pdf"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file !== undefined) {
-              void importFile(file);
-            }
-          }}
-        />
-      </div>
-      <BoardToolbar
-        tool={tool}
-        onTool={choose}
-        canUndo={store.canUndo}
-        canRedo={store.canRedo}
-        onUndo={() => {
-          store.undo();
-        }}
-        onRedo={() => {
-          store.redo();
-        }}
-        selected={selection?.ids.length ?? 0}
-        onDeleteSelected={deleteSelected}
-      />
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div
-          ref={view}
-          dir="ltr"
-          onScroll={onScroll}
-          {...handlers}
-          className="min-h-0 min-w-0 flex-1 touch-none overflow-auto overscroll-contain"
-          style={{ '--board-scale': String(scale) } as CSSProperties}
-        >
-          <div className="flex w-max min-w-full flex-col gap-4 p-3">
-            {board.pages.map((page, index) => (
-              <BoardPage
-                key={page.id}
-                store={store}
-                page={page}
-                number={index + 1}
-                tool={tool}
-                watch={watch}
-                onDrawing={onDrawing}
-                selected={selection?.pageId === page.id ? selection.ids : NONE}
-                onSelect={onSelect}
-                onUse={setCurrent}
-                onPictureError={refreshPictures}
-              />
-            ))}
-            <Button
-              variant="outline"
-              className="mx-auto mb-8"
-              onClick={() => {
-                void addPage(workspaceId, board.id).then(reload, () => undefined);
+          <span
+            role="status"
+            className={cn(
+              'shrink-0 text-xs text-muted-foreground',
+              store.saveState === 'failed' && 'text-destructive',
+            )}
+          >
+            {progress === null
+              ? t(`whiteboards.save.${store.saveState}`)
+              : t('whiteboards.import.progress', { done: progress.done, of: progress.of })}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="max-sm:hidden"
+            aria-label={t('whiteboards.zoomOut')}
+            onClick={() => {
+              zoomTo(zoom / 1.25);
+            }}
+          >
+            <ZoomOut />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="max-sm:hidden"
+            aria-label={t('whiteboards.zoomIn')}
+            onClick={() => {
+              zoomTo(zoom * 1.25);
+            }}
+          >
+            <ZoomIn />
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" aria-label={t('whiteboards.paper')}>
+                <Grid3x3 />
+                <span className="max-sm:sr-only">{t('whiteboards.paper')}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="board-ink">
+              <DropdownMenuRadioGroup
+                value={paper}
+                onValueChange={(next) => {
+                  choosePaper(next as Paper);
+                }}
+              >
+                {PAPERS.map((kind) => (
+                  <DropdownMenuRadioItem key={kind} value={kind} className="gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="relative h-12 w-16 overflow-hidden rounded-sm border bg-(--board-paper)"
+                    >
+                      <span
+                        className="absolute top-0 left-0 size-40 origin-top-left scale-[0.4]"
+                        style={paperStyle(kind)}
+                      />
+                    </span>
+                    {t(`whiteboards.papers.${kind}`)}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            variant={tutorOpen ? 'secondary' : 'ghost'}
+            size="sm"
+            aria-pressed={tutorOpen}
+            onClick={() => {
+              setTutorOpen(!tutorOpen);
+            }}
+          >
+            <Sparkles />
+            <span className="max-sm:sr-only">{t('whiteboards.tutor.title')}</span>
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={t('whiteboards.more')}>
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onSelect={() => {
+                  setMoving(true);
+                }}
+              >
+                <FolderInput />
+                {t('whiteboards.move')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void exportPdf()}>
+                <FileDown />
+                {t('whiteboards.export')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={board.pages.length < 2 || store.on(current).length > 0}
+                onSelect={() => {
+                  void deletePage(workspaceId, board.id, current).then(reload, () => undefined);
+                }}
+              >
+                <Trash2 />
+                {t('whiteboards.deletePage')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {moving ? (
+            <FolderDialog
+              workspaceId={workspaceId}
+              folder={board.folder}
+              onSave={(folder) => {
+                setMoving(false);
+                void change({ folder }).then(reload, () => undefined);
               }}
-            >
-              <Plus />
-              {t('whiteboards.addPage')}
-            </Button>
-          </div>
+              onClose={() => {
+                setMoving(false);
+              }}
+            />
+          ) : null}
+          {documents ? (
+            <NotabilityDialog
+              workspaceId={workspaceId}
+              boardId={board.id}
+              sources={board.sources}
+              onChange={reload}
+              onClose={() => {
+                setDocuments(false);
+              }}
+            />
+          ) : null}
+          <input
+            ref={picker}
+            type="file"
+            accept="application/pdf,image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file !== undefined) {
+                void addFile(file);
+              }
+            }}
+          />
         </div>
-        {tutorOpen ? (
-          <TutorPanel
-            workspaceId={workspaceId}
-            messages={tutor.messages}
-            busy={tutor.busy}
-            onAsk={askTutor}
-            onStop={tutor.stop}
-            onClose={() => {
-              setTutorOpen(false);
-            }}
-          />
-        ) : null}
+        <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div className="relative flex min-h-0 min-w-0 flex-1">
+            <div
+              ref={view}
+              dir="ltr"
+              onScroll={onScroll}
+              {...handlers}
+              className="min-h-0 min-w-0 flex-1 touch-none overflow-auto overscroll-contain dark:[color-scheme:dark]"
+              style={{ '--board-scale': String(scale) } as CSSProperties}
+            >
+              <div className="flex w-max min-w-full flex-col gap-4 p-3 pb-32">
+                {board.pages.map((page, index) => (
+                  <BoardPage
+                    key={page.id}
+                    store={store}
+                    page={page}
+                    number={index + 1}
+                    paper={paper}
+                    marked={markedOn(page.id)}
+                    onMark={onMark}
+                    markMenu={markMenu}
+                    tool={tool}
+                    watch={watch}
+                    onDrawing={onDrawing}
+                    selected={selection?.pageId === page.id ? selection.ids : NONE}
+                    onSelect={onSelect}
+                    onUse={setCurrent}
+                    onPictureError={refreshPictures}
+                  />
+                ))}
+                <Button
+                  variant="outline"
+                  className="mx-auto"
+                  onClick={() => {
+                    void addPage(workspaceId, board.id).then(reload, () => undefined);
+                  }}
+                >
+                  <Plus />
+                  {t('whiteboards.addPage')}
+                </Button>
+              </div>
+            </div>
+            <BoardToolbar
+              tool={tool}
+              onTool={choose}
+              canUndo={store.canUndo}
+              canRedo={store.canRedo}
+              onUndo={() => {
+                store.undo();
+              }}
+              onRedo={() => {
+                store.redo();
+              }}
+              selected={selection?.ids.length ?? 0}
+              onDeleteSelected={deleteSelected}
+              insert={
+                <>
+                  <DropdownMenuItem
+                    disabled={progress !== null}
+                    onSelect={() => {
+                      picker.current?.click();
+                    }}
+                  >
+                    <FileUp />
+                    {t('whiteboards.import.open')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setDocuments(true);
+                    }}
+                  >
+                    <BookOpen />
+                    {t('whiteboards.notability.open')}
+                  </DropdownMenuItem>
+                </>
+              }
+            />
+          </div>
+          {tutorOpen ? (
+            <TutorPanel
+              workspaceId={workspaceId}
+              messages={tutor.messages}
+              busy={tutor.busy}
+              given={given}
+              attached={attached}
+              onDetach={() => {
+                setAttached(null);
+              }}
+              blocked={block !== null}
+              onUnblock={() => {
+                saveBlock(null);
+              }}
+              onAsk={(...asked) => void askTutor(...asked)}
+              onStop={tutor.stop}
+              onClose={() => {
+                setTutorOpen(false);
+              }}
+            />
+          ) : null}
+        </div>
       </div>
-      {printing ? <PrintCopy board={board} store={store} /> : null}
+      {printing ? <PrintCopy paper={paper} board={board} store={store} /> : null}
     </div>
   );
 }
