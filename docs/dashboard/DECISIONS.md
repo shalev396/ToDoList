@@ -405,8 +405,8 @@ Disabled calendar items (W5; the owner's "a disabled state in case a todo is can
 
 - TodoList owns the notebook; Notability is a read-only source — its official MCP server can't create or change notes, and automating its web app would mean holding each member's session and mailbox.
 - Boards belong to one member, in one workspace: no role, owner or topic scope opens another member's board, and leaving the workspace deletes them.
-- A second Lambda, `todolist-<stage>-stream`, for the tutor only — the owner approved it with the plan; API Gateway buffers, and waiting for a whole answer is what made the earlier tutor slow. It supersedes "one Lambda" for this route alone.
-- Cognito no longer waits for the CloudFront distribution, only for the DKIM records — the distribution now depends on the stream function, which needs the pool.
+- A second Lambda, `todolist-<stage>-stream`, for the tutor only — the owner approved it with the plan; the HTTP API buffers, and waiting for a whole answer is what made the earlier tutor slow. It streams through a small REST API, because Lambda function URLs do not exist in `il-central-1`. It supersedes "one Lambda" for this route alone.
+- Cognito no longer waits for the CloudFront distribution, only for the DKIM records — the distribution now depends on the streaming API, whose authorizer needs the pool.
 - The tutor runs on the member's own OpenRouter key, sealed with the stage's KMS key like every credential and opened for one turn. The only thing any route, tool or log says about it is the name its owner gave it.
 - One drawing format (`types/whiteboards.ts`) for the board, the tutor and the MCP tools; `path` data is parsed, never put in the page as markup.
 - A PDF is read once, in the browser: page pictures go to S3, text is stored by page and exercise. A question that names exercises gets exactly those; others use MongoDB's text search. No vectors until that proves too weak.

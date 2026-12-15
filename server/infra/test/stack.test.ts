@@ -246,30 +246,25 @@ for (const stage of STAGES) {
         },
         WebsiteConfiguration: Match.absent(),
       });
-      // The client bucket's and the streaming function's.
-      template.resourceCountIs('AWS::CloudFront::OriginAccessControl', 2);
+      template.resourceCountIs('AWS::CloudFront::OriginAccessControl', 1);
     });
 
-    it('streams /api/stream/* from a function URL that only CloudFront may call', () => {
-      template.resourceCountIs('AWS::Lambda::Url', 1);
-      template.hasResourceProperties('AWS::Lambda::Url', {
-        AuthType: 'AWS_IAM',
-        InvokeMode: 'RESPONSE_STREAM',
+    it('streams /api/stream/* from a REST API that only signed-in members reach', () => {
+      // Function URLs, the other way to stream, do not exist in il-central-1.
+      template.resourceCountIs('AWS::Lambda::Url', 0);
+      template.resourceCountIs('AWS::ApiGateway::Method', 1);
+      template.hasResourceProperties('AWS::ApiGateway::Method', {
+        HttpMethod: 'POST',
+        AuthorizationType: 'COGNITO_USER_POOLS',
+        Integration: { Type: 'AWS_PROXY', ResponseTransferMode: 'STREAM' },
+      });
+      template.hasResourceProperties('AWS::ApiGateway::Authorizer', {
+        Type: 'COGNITO_USER_POOLS',
+        IdentitySource: 'method.request.header.X-Id-Token',
       });
       const paths = distributionConfig(template).CacheBehaviors.map((b) => b['PathPattern']);
       assert.ok(paths.includes('/api/stream/*'));
       assert.ok(paths.indexOf('/api/stream/*') < paths.indexOf('/api/*'), 'the first match wins');
-      // Both permissions: since October 2025 a function URL needs InvokeFunction as well.
-      const granted = Object.values(resources).filter(
-        (r) =>
-          r.Type === 'AWS::Lambda::Permission' &&
-          r.Properties?.['Principal'] === 'cloudfront.amazonaws.com',
-      );
-      assert.ok(granted.every((r) => r.Properties?.['SourceArn'] !== undefined));
-      assert.deepEqual(granted.map((r) => r.Properties?.['Action']).sort(), [
-        'lambda:InvokeFunction',
-        'lambda:InvokeFunctionUrl',
-      ]);
     });
 
     it('rewrites SPA routes to /index.html and leaves files alone', () => {
@@ -610,6 +605,10 @@ describe('tags', () => {
   const UNTAGGABLE = new Set([
     'AWS::S3::BucketPolicy',
     'AWS::Route53::RecordSet',
+    'AWS::ApiGateway::Authorizer',
+    'AWS::ApiGateway::Deployment',
+    'AWS::ApiGateway::Method',
+    'AWS::ApiGateway::Resource',
     'AWS::ApiGatewayV2::Integration',
     'AWS::ApiGatewayV2::Route',
     'AWS::ApiGatewayV2::Authorizer',

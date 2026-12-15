@@ -1,16 +1,22 @@
 /**
  * The streaming Lambda's entry (handler `stream.handler`, server/lambda/stream.mjs): the tutor's
  * answers only. The same bundle, layers and role as the API; behind CloudFront's /api/stream/*,
- * through a function URL that only this distribution may call.
+ * through a REST API whose integration streams (infra/lib/constructs/stream-api.ts).
  */
 import { ID_TOKEN_HEADER, serveAsk } from './services/tutorStream.js';
 
-interface UrlEvent {
-  rawPath?: string;
-  headers?: Record<string, string | undefined>;
-  body?: string;
+/** What a REST API's Lambda proxy integration sends (payload 1.0). */
+interface ProxyEvent {
+  httpMethod?: string;
+  path?: string;
+  headers?: Record<string, string | undefined> | null;
+  body?: string | null;
   isBase64Encoded?: boolean;
-  requestContext?: { http?: { method?: string; sourceIp?: string } };
+}
+
+/** Header names arrive as the client wrote them. */
+function headerOf(event: ProxyEvent, name: string): string | undefined {
+  return Object.entries(event.headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
 }
 
 /**
@@ -23,7 +29,7 @@ const runtime =
     ? awslambda
     : undefined;
 
-function bodyOf(event: UrlEvent): unknown {
+function bodyOf(event: ProxyEvent): unknown {
   const raw = event.body ?? '';
   try {
     return JSON.parse(
@@ -35,17 +41,17 @@ function bodyOf(event: UrlEvent): unknown {
 }
 
 /** Undefined outside Lambda (a test, the layer check), where there is nothing to stream through. */
-export const streamHandler = runtime?.streamifyResponse<UrlEvent>(async (event, stream) => {
+export const streamHandler = runtime?.streamifyResponse<ProxyEvent>(async (event, stream) => {
   let out = stream;
   await serveAsk(
     {
-      method: event.requestContext?.http?.method ?? '',
-      path: event.rawPath ?? '',
-      idToken: event.headers?.[ID_TOKEN_HEADER],
+      method: event.httpMethod ?? '',
+      path: event.path ?? '',
+      idToken: headerOf(event, ID_TOKEN_HEADER),
       body: bodyOf(event),
       // CloudFront's own address is the source here; the viewer is the first it forwarded for.
-      ip: event.headers?.['x-forwarded-for']?.split(',')[0]?.trim(),
-      userAgent: event.headers?.['user-agent'],
+      ip: headerOf(event, 'x-forwarded-for')?.split(',')[0]?.trim(),
+      userAgent: headerOf(event, 'user-agent'),
     },
     {
       start: (statusCode, contentType) => {

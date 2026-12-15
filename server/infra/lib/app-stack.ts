@@ -11,6 +11,7 @@ import { Email } from './constructs/email.js';
 import { Kms } from './constructs/kms.js';
 import { HourlySync } from './constructs/schedule.js';
 import { Storage } from './constructs/storage.js';
+import { StreamApi } from './constructs/stream-api.js';
 
 export interface TodoListStackProps extends StackProps {
   readonly config: StageConfig;
@@ -64,7 +65,7 @@ export class TodoListStack extends Stack {
     // SES before Cognito, by dependencies alone (no wait function): the DKIM records first, then the
     // user pool. If SES has not verified the domain by then, the first deploy of a new stage fails
     // and is re-run (docs/deployment.md). The distribution can't come in between: it needs the
-    // streaming function's URL, and that function needs the user pool.
+    // streaming API, whose authorizer needs the user pool.
     const auth = new Auth(this, 'Auth', {
       config,
       waitFor: email.dkimRecords,
@@ -78,13 +79,18 @@ export class TodoListStack extends Stack {
       databaseUrl: databaseUrl.valueAsString,
       credentialsKey: kms.key,
     });
+    const streamApi = new StreamApi(this, 'StreamApi', {
+      config,
+      handler: compute.streamFunction,
+      userPool: auth.userPool,
+    });
     const edge = new Edge(this, 'Edge', {
       config,
       zone,
       clientBucket: storage.clientBucket,
       assetsBucket: storage.assetsBucket,
       httpApi: api.httpApi,
-      streamUrl: compute.streamUrl,
+      streamApi: streamApi.restApi,
     });
 
     kms.grantCredentialEnvelope(compute.role);

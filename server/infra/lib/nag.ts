@@ -69,6 +69,24 @@ export function applyNagSuppressions(stack: Stack, config: StageConfig): void {
     );
   }
 
+  // The tutor's stream (one route)
+  ack('StreamApi/RestApi/DeploymentStage.live', 'AwsSolutions-APIG1', noAccessLogs);
+  ack(
+    'StreamApi/RestApi/DeploymentStage.live',
+    'AwsSolutions-APIG6',
+    'No API Gateway execution logs: they need an account-wide role, and the function logs its own failures.',
+  );
+  ack(
+    'StreamApi/RestApi/DeploymentStage.live',
+    'AwsSolutions-APIG3',
+    'Reached through CloudFront, where a web ACL is attached when one is configured (Edge).',
+  );
+  ack(
+    'StreamApi/RestApi',
+    'AwsSolutions-APIG2',
+    'The app validates every body with its own schemas (zod), as on the HTTP API.',
+  );
+
   // Edge
   ack('Edge/Distribution', 'AwsSolutions-CFR3', noAccessLogs);
   ack('Edge/Distribution', 'AwsSolutions-CFR1', 'The app is served globally; no geo restrictions.');

@@ -111,7 +111,7 @@ for (const stage of STAGES) {
       for (const name of names) {
         assert.ok(members.includes(cardRoot(drawing, name)), `${name} is not in any group`);
       }
-      assert.deepEqual(groups['Api']?.Members, ['HttpApi']);
+      assert.deepEqual(groups['Api']?.Members, ['HttpApi', 'RestApi']);
       const edge = groups['Edge']?.Members ?? [];
       for (const name of [
         'Distribution',
@@ -129,7 +129,6 @@ for (const stage of STAGES) {
         'LogGroup',
         'FunctionRole',
         'StreamLogGroup',
-        'StreamFunctionFunctionUrl',
         'Rule',
       ]);
       assert.deepEqual(groups['Storage']?.Members, [

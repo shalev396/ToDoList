@@ -55,6 +55,7 @@ const GROUP_OF_CONSTRUCT: Record<string, ComposerGroup> = {
   Edge: 'Edge',
   Email: 'Edge',
   Api: 'Api',
+  StreamApi: 'Api',
   Compute: 'Compute',
   Schedule: 'Compute',
   Kms: 'Storage',
@@ -181,8 +182,6 @@ function readableNames(resource: CfnResource): string[] {
     .filter((s) => s !== 'Resource' && s !== 'Default')
     // The rule's invoke permission is named after the rule's logical ID: RulePermission.
     .map((s) => (s.startsWith('AllowEventRule') ? 'Permission' : s))
-    // So are CloudFront's permissions to call the streaming function.
-    .map((s) => (/^Invoke(?:Function)?From/i.test(s) ? 'StreamPermission' : s))
     .map((s) => routeName(s) ?? s.replace(/[^A-Za-z0-9]/g, ''));
   const last = segments[segments.length - 1];
   if (last === undefined) return [];
@@ -230,17 +229,19 @@ export function cardRoot(template: CfnTemplate, id: string, depth = 0): string {
 
   const { Type: type } = resource;
   const folded =
-    type.startsWith('AWS::ApiGatewayV2::') && type !== 'AWS::ApiGatewayV2::Api'
-      ? into((t) => t === 'AWS::ApiGatewayV2::Api')
-      : type === 'AWS::Lambda::Permission'
-        ? into((t) => t !== 'AWS::Lambda::Function')
-        : type === 'AWS::IAM::Policy'
-          ? into((t) => t === 'AWS::IAM::Role')
-          : type === 'AWS::S3::BucketPolicy'
-            ? into((t) => t === 'AWS::S3::Bucket')
-            : type.startsWith('Custom::') || type === 'AWS::Lambda::EventSourceMapping'
-              ? into((t) => t === 'AWS::Lambda::Function')
-              : refs.find((ref) => typeOf(ref) === 'AWS::Logs::LogGroup');
+    type.startsWith('AWS::ApiGateway::') && type !== 'AWS::ApiGateway::RestApi'
+      ? into((t) => t === 'AWS::ApiGateway::RestApi')
+      : type.startsWith('AWS::ApiGatewayV2::') && type !== 'AWS::ApiGatewayV2::Api'
+        ? into((t) => t === 'AWS::ApiGatewayV2::Api')
+        : type === 'AWS::Lambda::Permission'
+          ? into((t) => t !== 'AWS::Lambda::Function')
+          : type === 'AWS::IAM::Policy'
+            ? into((t) => t === 'AWS::IAM::Role')
+            : type === 'AWS::S3::BucketPolicy'
+              ? into((t) => t === 'AWS::S3::Bucket')
+              : type.startsWith('Custom::') || type === 'AWS::Lambda::EventSourceMapping'
+                ? into((t) => t === 'AWS::Lambda::Function')
+                : refs.find((ref) => typeOf(ref) === 'AWS::Logs::LogGroup');
   return folded ?? id;
 }
 

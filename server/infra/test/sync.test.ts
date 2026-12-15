@@ -110,7 +110,6 @@ for (const stage of STAGES) {
       );
       assert.deepEqual([...new Set(permissions)].sort(), [
         'apigateway.amazonaws.com',
-        'cloudfront.amazonaws.com',
         'events.amazonaws.com',
       ]);
       const [rule] = Object.keys(template.findResources('AWS::Events::Rule'));

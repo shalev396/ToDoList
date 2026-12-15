@@ -1,9 +1,9 @@
+import type * as apigw from 'aws-cdk-lib/aws-apigateway';
 import { join } from 'node:path';
 import type * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
-import type * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
@@ -20,7 +20,7 @@ export interface EdgeProps {
   readonly clientBucket: s3.IBucket;
   readonly assetsBucket: s3.IBucket;
   readonly httpApi: apigwv2.IHttpApi;
-  readonly streamUrl: lambda.IFunctionUrl;
+  readonly streamApi: apigw.RestApi;
 }
 
 /**
@@ -32,6 +32,7 @@ export interface EdgeProps {
  *
  *   /*        → client bucket (OAC) + SPA rewrite function
  *   /api/*    → HTTP API, never cached
+ *   /api/stream/* → the streaming REST API, never cached
  *   /.well-known/oauth-*  → the same HTTP API origin, never cached
  *   /media/*  → assets bucket (OAC); the rest of that bucket (tmp/) is never routed
  *
@@ -107,7 +108,7 @@ export class Edge extends Construct {
         // Before /api/*: the first match wins. A minute of silence ends it; a turn is never that quiet.
         '/api/stream/*': {
           ...apiBehavior,
-          origin: origins.FunctionUrlOrigin.withOriginAccessControl(props.streamUrl, {
+          origin: new origins.RestApiOrigin(props.streamApi, {
             readTimeout: Duration.seconds(60),
           }),
         },

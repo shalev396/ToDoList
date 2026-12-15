@@ -3,8 +3,8 @@
  * at once. One core for both servers: the streaming Lambda (stream.ts; API Gateway holds a whole
  * answer back until it is complete) and Express, locally and in tests (routes/stream.ts).
  *
- * CloudFront signs its requests to the function in `Authorization`, so the member's ID token
- * travels in `X-Id-Token`. It is verified here, before anything is read.
+ * The member's ID token travels in `X-Id-Token`, which the streaming API's authorizer reads too. It
+ * is verified here in any case, before anything is read.
  */
 import { Actor } from '../classes/base/Actor.js';
 import { Caller } from '../classes/base/Caller.js';

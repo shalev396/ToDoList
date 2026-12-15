@@ -52,8 +52,8 @@ const FIXTURE_LAYER_DIR = join(SERVER_ROOT, 'infra', 'fixtures', 'layer');
  */
 export class Compute extends Construct {
   readonly function: lambda.Function;
-  /** The tutor's answers only, streamed (src/stream.ts): called through its URL by CloudFront. */
-  readonly streamUrl: lambda.FunctionUrl;
+  /** The tutor's answers only, streamed (src/stream.ts): called by StreamApi. */
+  readonly streamFunction: lambda.Function;
   readonly role: iam.Role;
 
   constructor(scope: Construct, id: string, props: ComputeProps) {
@@ -134,7 +134,7 @@ export class Compute extends Construct {
     // API Gateway's HTTP API holds an answer back until it is complete, so the tutor's, drawn as it
     // is written, comes from a second function: same layers, role and environment, its own handler.
     const streamName = resourceName(config.stage, 'stream');
-    const streamFunction = new lambda.Function(this, 'StreamFunction', {
+    this.streamFunction = new lambda.Function(this, 'StreamFunction', {
       functionName: streamName,
       role: this.role,
       description: `${APP_DISPLAY_NAME} tutor answers, streamed (/api/stream)`,
@@ -153,11 +153,6 @@ export class Compute extends Construct {
         removalPolicy: RemovalPolicy.DESTROY,
       }),
       environment,
-    });
-    this.streamUrl = streamFunction.addFunctionUrl({
-      // Signed requests only: CloudFront's, through origin access control (Edge).
-      authType: lambda.FunctionUrlAuthType.AWS_IAM,
-      invokeMode: lambda.InvokeMode.RESPONSE_STREAM,
     });
 
     // Background syncs: the function invokes itself asynchronously (src/services/syncJobs.ts).

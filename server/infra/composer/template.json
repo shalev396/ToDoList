@@ -13,7 +13,6 @@
 					"Certificate",
 					"OriginAccessControl",
 					"SpaRewrite",
-					"Origin2FunctionUrlOriginAccessControl",
 					"Distribution",
 					"AliasRecord"
 				]
@@ -21,7 +20,8 @@
 			"Api": {
 				"Label": "Api",
 				"Members": [
-					"HttpApi"
+					"HttpApi",
+					"RestApi"
 				]
 			},
 			"Compute": {
@@ -32,7 +32,6 @@
 					"LogGroup",
 					"FunctionRole",
 					"StreamLogGroup",
-					"StreamFunctionFunctionUrl",
 					"Rule"
 				]
 			},
@@ -1242,18 +1241,24 @@
 				]
 			}
 		},
-		"StreamFunctionFunctionUrl": {
-			"Type": "AWS::Lambda::Url",
+		"RestApi": {
+			"Type": "AWS::ApiGateway::RestApi",
 			"Properties": {
-				"AuthType": "AWS_IAM",
-				"InvokeMode": "RESPONSE_STREAM",
-				"TargetFunctionArn": {
-					"Fn::GetAtt": [
-						"StreamFunction",
-						"Arn"
+				"EndpointConfiguration": {
+					"Types": [
+						"REGIONAL"
 					]
 				},
+				"Name": "todolist-dev-stream",
 				"Tags": [
+					{
+						"Key": "Project",
+						"Value": "todolist"
+					},
+					{
+						"Key": "Stage",
+						"Value": "dev"
+					},
 					{
 						"Key": "composer:used-by",
 						"Value": {
@@ -1261,6 +1266,176 @@
 						}
 					}
 				]
+			}
+		},
+		"RestApiDeployment": {
+			"Type": "AWS::ApiGateway::Deployment",
+			"Properties": {
+				"Description": "Automatically created by the RestApi construct",
+				"RestApiId": {
+					"Ref": "RestApi"
+				}
+			}
+		},
+		"RestApiDeploymentStagelive": {
+			"Type": "AWS::ApiGateway::Stage",
+			"Properties": {
+				"DeploymentId": {
+					"Ref": "RestApiDeployment"
+				},
+				"MethodSettings": [
+					{
+						"DataTraceEnabled": false,
+						"HttpMethod": "*",
+						"ResourcePath": "/*",
+						"ThrottlingBurstLimit": 20,
+						"ThrottlingRateLimit": 10
+					}
+				],
+				"RestApiId": {
+					"Ref": "RestApi"
+				},
+				"StageName": "live",
+				"Tags": [
+					{
+						"Key": "Project",
+						"Value": "todolist"
+					},
+					{
+						"Key": "Stage",
+						"Value": "dev"
+					},
+					{
+						"Key": "composer:used-by",
+						"Value": {
+							"Ref": "Distribution"
+						}
+					}
+				]
+			}
+		},
+		"RestApiapi": {
+			"Type": "AWS::ApiGateway::Resource",
+			"Properties": {
+				"ParentId": {
+					"Fn::GetAtt": [
+						"RestApi",
+						"RootResourceId"
+					]
+				},
+				"PathPart": "api",
+				"RestApiId": {
+					"Ref": "RestApi"
+				}
+			}
+		},
+		"apistream": {
+			"Type": "AWS::ApiGateway::Resource",
+			"Properties": {
+				"ParentId": {
+					"Ref": "RestApiapi"
+				},
+				"PathPart": "stream",
+				"RestApiId": {
+					"Ref": "RestApi"
+				}
+			}
+		},
+		"streamproxy": {
+			"Type": "AWS::ApiGateway::Resource",
+			"Properties": {
+				"ParentId": {
+					"Ref": "apistream"
+				},
+				"PathPart": "{proxy+}",
+				"RestApiId": {
+					"Ref": "RestApi"
+				}
+			}
+		},
+		"POSTApiPermissiontodolistdevStreamApiRestApiDA5C41F4POSTapistreamproxy": {
+			"Type": "AWS::Lambda::Permission",
+			"Properties": {
+				"Action": "lambda:InvokeFunction",
+				"FunctionName": {
+					"Fn::GetAtt": [
+						"StreamFunction",
+						"Arn"
+					]
+				},
+				"Principal": "apigateway.amazonaws.com",
+				"SourceArn": {
+					"Fn::Join": [
+						"",
+						[
+							"arn:aws:execute-api:us-east-1:123456789012:",
+							{
+								"Ref": "RestApi"
+							},
+							"/",
+							{
+								"Ref": "RestApiDeploymentStagelive"
+							},
+							"/POST/api/stream/*"
+						]
+					]
+				}
+			}
+		},
+		"proxyPOST": {
+			"Type": "AWS::ApiGateway::Method",
+			"Properties": {
+				"AuthorizationType": "COGNITO_USER_POOLS",
+				"AuthorizerId": {
+					"Ref": "Authorizer"
+				},
+				"HttpMethod": "POST",
+				"Integration": {
+					"IntegrationHttpMethod": "POST",
+					"ResponseTransferMode": "STREAM",
+					"TimeoutInMillis": 120000,
+					"Type": "AWS_PROXY",
+					"Uri": {
+						"Fn::Join": [
+							"",
+							[
+								"arn:aws:apigateway:us-east-1:lambda:path/2021-11-15/functions/",
+								{
+									"Fn::GetAtt": [
+										"StreamFunction",
+										"Arn"
+									]
+								},
+								"/response-streaming-invocations"
+							]
+						]
+					}
+				},
+				"ResourceId": {
+					"Ref": "streamproxy"
+				},
+				"RestApiId": {
+					"Ref": "RestApi"
+				}
+			}
+		},
+		"Authorizer": {
+			"Type": "AWS::ApiGateway::Authorizer",
+			"Properties": {
+				"IdentitySource": "method.request.header.X-Id-Token",
+				"Name": "todolistdevStreamApiAuthorizer220DD5F8",
+				"ProviderARNs": [
+					{
+						"Fn::GetAtt": [
+							"UserPool",
+							"Arn"
+						]
+					}
+				],
+				"RestApiId": {
+					"Ref": "RestApi"
+				},
+				"Type": "COGNITO_USER_POOLS"
 			}
 		},
 		"Certificate": {
@@ -1325,85 +1500,6 @@
 						"Value": "dev"
 					}
 				]
-			}
-		},
-		"Origin2FunctionUrlOriginAccessControl": {
-			"Type": "AWS::CloudFront::OriginAccessControl",
-			"Properties": {
-				"OriginAccessControlConfig": {
-					"Name": "todolistdevEdgeDistributionOnctionUrlOriginAccessControlD32DD070",
-					"OriginAccessControlOriginType": "lambda",
-					"SigningBehavior": "always",
-					"SigningProtocol": "sigv4",
-					"Description": {
-						"Fn::Sub": "Used by ${Distribution}"
-					}
-				}
-			}
-		},
-		"Origin2StreamPermission": {
-			"Type": "AWS::Lambda::Permission",
-			"Properties": {
-				"Action": "lambda:InvokeFunctionUrl",
-				"FunctionName": {
-					"Fn::GetAtt": [
-						"StreamFunctionFunctionUrl",
-						"FunctionArn"
-					]
-				},
-				"Principal": "cloudfront.amazonaws.com",
-				"SourceArn": {
-					"Fn::Join": [
-						"",
-						[
-							"arn:",
-							{
-								"Ref": "AWS::Partition"
-							},
-							":cloudfront::",
-							{
-								"Ref": "AWS::AccountId"
-							},
-							":distribution/",
-							{
-								"Ref": "Distribution"
-							}
-						]
-					]
-				}
-			}
-		},
-		"DistributionOrigin2StreamPermission": {
-			"Type": "AWS::Lambda::Permission",
-			"Properties": {
-				"Action": "lambda:InvokeFunction",
-				"FunctionName": {
-					"Fn::GetAtt": [
-						"StreamFunctionFunctionUrl",
-						"FunctionArn"
-					]
-				},
-				"InvokedViaFunctionUrl": true,
-				"Principal": "cloudfront.amazonaws.com",
-				"SourceArn": {
-					"Fn::Join": [
-						"",
-						[
-							"arn:",
-							{
-								"Ref": "AWS::Partition"
-							},
-							":cloudfront::",
-							{
-								"Ref": "AWS::AccountId"
-							},
-							":distribution/",
-							{
-								"Ref": "Distribution"
-							}
-						]
-					]
-				}
 			}
 		},
 		"Distribution": {
@@ -1532,9 +1628,23 @@
 										"Fn::Split": [
 											"/",
 											{
-												"Fn::GetAtt": [
-													"StreamFunctionFunctionUrl",
-													"FunctionUrl"
+												"Fn::Join": [
+													"",
+													[
+														"https://",
+														{
+															"Ref": "RestApi"
+														},
+														".execute-api.us-east-1.",
+														{
+															"Ref": "AWS::URLSuffix"
+														},
+														"/",
+														{
+															"Ref": "RestApiDeploymentStagelive"
+														},
+														"/"
+													]
 												]
 											}
 										]
@@ -1542,10 +1652,42 @@
 								]
 							},
 							"Id": "todolistdevEdgeDistributionOrigin20C9B328F",
-							"OriginAccessControlId": {
-								"Fn::GetAtt": [
-									"Origin2FunctionUrlOriginAccessControl",
-									"Id"
+							"OriginPath": {
+								"Fn::Join": [
+									"",
+									[
+										"/",
+										{
+											"Fn::Select": [
+												3,
+												{
+													"Fn::Split": [
+														"/",
+														{
+															"Fn::Join": [
+																"",
+																[
+																	"https://",
+																	{
+																		"Ref": "RestApi"
+																	},
+																	".execute-api.us-east-1.",
+																	{
+																		"Ref": "AWS::URLSuffix"
+																	},
+																	"/",
+																	{
+																		"Ref": "RestApiDeploymentStagelive"
+																	},
+																	"/"
+																]
+															]
+														}
+													]
+												}
+											]
+										}
+									]
 								]
 							}
 						},
