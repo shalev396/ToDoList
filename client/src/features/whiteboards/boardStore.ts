@@ -31,6 +31,8 @@ export type SaveState = 'saved' | 'saving' | 'failed';
 const SEND_AFTER_MS = 350;
 const RETRY_AFTER_MS = 4000;
 const UNDO_MAX = 200;
+/** The server takes 4 MB at a time; a letter is at most 3 bytes, but nearly all of it is digits. */
+const WRITE_CHARS = 2_000_000;
 
 export class BoardStore {
   rev: number;
@@ -189,9 +191,11 @@ export class BoardStore {
         continue;
       }
       const now = this.#objects.get(id);
-      if (
-        shape === null ? now === undefined : JSON.stringify(now?.shape) === JSON.stringify(shape)
-      ) {
+      const same =
+        now?.pageId === pageId &&
+        now.author === author &&
+        JSON.stringify(now.shape) === JSON.stringify(shape);
+      if (shape === null ? now === undefined : same) {
         continue;
       }
       if (now !== undefined) {
@@ -228,9 +232,22 @@ export class BoardStore {
     await this.#sending;
   }
 
+  #nextWrite(): Map<string, Placed | null> {
+    const write = new Map<string, Placed | null>();
+    let size = 0;
+    for (const [id, object] of this.#outbox) {
+      size += JSON.stringify(object).length;
+      if (write.size === SHAPES_PER_WRITE || (write.size > 0 && size > WRITE_CHARS)) {
+        break;
+      }
+      write.set(id, object);
+    }
+    return write;
+  }
+
   async #sendAll(): Promise<void> {
     while (this.#outbox.size > 0) {
-      this.#inFlight = new Map([...this.#outbox].slice(0, SHAPES_PER_WRITE));
+      this.#inFlight = this.#nextWrite();
       for (const id of this.#inFlight.keys()) {
         this.#outbox.delete(id);
       }

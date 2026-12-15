@@ -143,27 +143,31 @@ const drawOnWhiteboard = defineTool({
   name: 'draw_on_whiteboard',
   title: 'Draw on a whiteboard',
   description:
-    'Draws shapes on one page; a member with the whiteboard open sees them appear. A shape whose id is already there replaces it. Shapes: write (x,y top left of the text; a letter is about size × 0.5 wide, a line size × 1.3 high; \\n breaks lines), math (TeX, without $), line (arrow, dash), rect, ellipse, path (absolute commands M L H V C Q A Z). Colours: ink, blue, red, green, gray; fill is a light tint. The page is 1600 wide: keep 40 of margin, body text 36–44, nothing on top of what get_whiteboard lists. When get_whiteboard shows an aiBlock, draw only inside it: text that nearly fits is made to fit, and the ids of what does not are returned in outside and not drawn.',
+    'Draws shapes on one page; a member with the whiteboard open sees them appear. A shape whose id is already there replaces it. Shapes: write (x,y top left of the text; a letter is about size × 0.5 wide, a line size × 1.3 high; \\n breaks lines), math (TeX, without $), line (arrow, dash), rect, ellipse, path (absolute commands M L H V C Q A Z). Colours: ink, blue, red, green, gray; fill is a light tint. The page is 1600 wide: keep 40 of margin, body text 36–44, nothing on top of what get_whiteboard lists. When get_whiteboard shows an aiBlock, draw only inside it: text that nearly fits is made to fit, and what does not is left out. An id that is the member’s own shape can’t be replaced. notDrawn lists the ids left out.',
   toolset: 'whiteboards',
   inputSchema: z.strictObject({
     id: BoardId,
     pageId: PageId,
     shapes: z.array(DrawShapeSchema).min(1).max(60),
   }),
-  outputSchema: z.object({ drawn: z.number(), outside: z.array(z.string()), rev: z.number() }),
+  outputSchema: z.object({ drawn: z.number(), notDrawn: z.array(z.string()), rev: z.number() }),
   annotations: DRAWS,
   scopes: ['whiteboards:write'],
   minRole: 'viewer',
   async handler(ctx, { id, pageId, shapes }) {
     const board = await find(ctx, id);
+    const [objects, mine] = await Promise.all([board.objects(), board.erasable()]);
+    const held = new Set(objects.map((object) => object.id));
     const upsert = shapes.flatMap((asked) => {
-      const shape = board.allowed(pageId, asked);
+      // The same id replaces: only what could be erased too.
+      const free = !held.has(asked.id) || mine.has(asked.id);
+      const shape = free ? board.allowed(pageId, asked) : null;
       return shape === null ? [] : [{ pageId, shape }];
     });
     const drawn = new Set(upsert.map(({ shape }) => shape.id));
     const rev = await board.write('agent', { upsert });
-    const outside = shapes.map(({ id: shapeId }) => shapeId).filter((it) => !drawn.has(it));
-    return { output: { drawn: upsert.length, outside, rev }, target: target(board.id) };
+    const notDrawn = shapes.map(({ id: shapeId }) => shapeId).filter((it) => !drawn.has(it));
+    return { output: { drawn: upsert.length, notDrawn, rev }, target: target(board.id) };
   },
 });
 

@@ -17,13 +17,18 @@ export function useTutor(
 ) {
   const [messages, setMessages] = useState<readonly TutorMessage[]>([]);
   const [busy, setBusy] = useState(false);
+  const about = useRef('');
   const running = useRef<AbortController | null>(null);
 
   useEffect(
     () => () => {
-      running.current?.abort();
+      if (running.current !== null) {
+        running.current.abort();
+        // Left in the middle: end it at the model too, not only here.
+        void stopTutor(workspaceId, boardId).catch(() => undefined);
+      }
     },
-    [],
+    [workspaceId, boardId],
   );
 
   const ask = async (
@@ -88,7 +93,10 @@ export function useTutor(
           : { picture },
         store.flush(),
       ]);
-      const body = { action, prompt, pageId: page.id, history, ...seen };
+      const body = { action, prompt, pageId: page.id, history, about: about.current, ...seen };
+      if (prompt !== '') {
+        about.current = prompt;
+      }
       await askTutor(workspaceId, boardId, body, onEvent, abort.signal);
     } catch {
       if (!abort.signal.aborted) {

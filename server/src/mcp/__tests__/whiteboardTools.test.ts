@@ -118,12 +118,21 @@ describe('whiteboard tools', () => {
       aiBlock: unknown;
     };
     assert.deepEqual(read.aiBlock, block);
-    const { drawn, outside } = (await draw(rect('in', 1100), rect('out', 1350))) as {
+    const { drawn, notDrawn } = (await draw(rect('in', 1100), rect('out', 1350))) as {
       drawn: number;
-      outside: string[];
+      notDrawn: string[];
     };
-    assert.deepEqual([drawn, outside], [1, ['out']]);
-    const shapeIds = ['before', 'in'];
+    assert.deepEqual([drawn, notDrawn], [1, ['out']]);
+    // Neither the member's own shape nor one outside the area can be replaced by its id.
+    const own = { op: 'rect', id: 'own', x: 200, y: 1200, w: 50, h: 50, color: 'ink', width: 5 };
+    await (
+      await Whiteboard.find(caller, id)
+    ).write('user', {
+      upsert: [{ pageId, shape: own as never }],
+    });
+    const again = (await draw(rect('own', 1100), rect('before', 1100))) as { notDrawn: string[] };
+    assert.deepEqual(again.notDrawn, ['own', 'before']);
+    const shapeIds = ['before', 'in', 'own'];
     const erased = await call(viewerKey, 'erase_from_whiteboard', { id, shapeIds });
     assert.deepEqual((structured(erased) as { erased: string[] }).erased, ['in']);
   });

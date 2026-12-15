@@ -17,7 +17,7 @@ Handwriting comes back as regions with no words: you know where it is, not what 
 
 ## Where to draw
 
-- **When `get_whiteboard` shows an `aiBlock`, the user marked that area for you.** Draw on its `pageId`, inside its `x`, `y`, `w`, `h`, at sizes that fit. Shapes outside it are not drawn (their ids come back in `outside`), and nothing outside it can be erased.
+- **When `get_whiteboard` shows an `aiBlock`, the user marked that area for you.** Draw on its `pageId`, inside its `x`, `y`, `w`, `h`, at sizes that fit. Shapes outside it are not drawn (their ids come back in `notDrawn`), and nothing outside it can be erased.
 - A page is 1600 units wide; the origin is the top left and y grows downwards. Keep 80 units from every edge.
 - Start at or below `freeFromY`, or beside what you are explaining if nothing is there. Never cover anything that is already on the page.
 - A page with `document: true` has a printed background that `contents` does not list. Draw on it only where the user tells you there is room; otherwise use a blank page.

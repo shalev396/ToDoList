@@ -164,7 +164,62 @@ function boxOf(xs: readonly number[], ys: readonly number[]): Box {
     : { x: 0, y: 0, w: 0, h: 0 };
 }
 
-/** About where a shape is: text by an average letter width, a path by the numbers it names. */
+const ARGUMENTS: Readonly<Record<string, number>> = { M: 2, L: 2, H: 1, V: 1, C: 6, Q: 4, A: 7 };
+
+/** Points along an arc from (x0, y0), by SVG's own rules (its implementation notes, F.6.5). */
+function arcPoints(x0: number, y0: number, arc: readonly number[]): [number, number][] {
+  const [rxAsked = 0, ryAsked = 0, turn = 0, large = 0, sweep = 0, x = 0, y = 0] = arc;
+  let [rx, ry] = [Math.abs(rxAsked), Math.abs(ryAsked)];
+  if (rx === 0 || ry === 0 || (x0 === x && y0 === y)) return [[x, y]];
+  const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  const [dx, dy] = [(x0 - x) / 2, (y0 - y) / 2];
+  const [px, py] = [cos * dx + sin * dy, cos * dy - sin * dx];
+  const grow = Math.sqrt(Math.max(1, (px / rx) ** 2 + (py / ry) ** 2));
+  [rx, ry] = [rx * grow, ry * grow];
+  const under = (rx * py) ** 2 + (ry * px) ** 2;
+  const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, ((rx * ry) ** 2 - under) / under));
+  const [ux, uy] = [(k * rx * py) / ry, (-k * ry * px) / rx];
+  const [cx, cy] = [cos * ux - sin * uy + (x0 + x) / 2, sin * ux + cos * uy + (y0 + y) / 2];
+  const start = Math.atan2((py - uy) / ry, (px - ux) / rx);
+  let sweepBy = Math.atan2((-py - uy) / ry, (-px - ux) / rx) - start;
+  if (sweep !== 0 && sweepBy < 0) sweepBy += 2 * Math.PI;
+  if (sweep === 0 && sweepBy > 0) sweepBy -= 2 * Math.PI;
+  return Array.from({ length: 33 }, (_, i) => {
+    const angle = start + (sweepBy * i) / 32;
+    const [ax, ay] = [rx * Math.cos(angle), ry * Math.sin(angle)];
+    return [cx + cos * ax - sin * ay, cy + sin * ax + cos * ay];
+  });
+}
+
+/** Where a path can reach: its points, a curve's control points, and along each arc. */
+function pathBox(d: string): Box {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  let [x, y] = [0, 0];
+  const go = (nextX: number, nextY: number): void => {
+    [x, y] = [nextX, nextY];
+    xs.push(x);
+    ys.push(y);
+  };
+  for (const [, command = '', rest = ''] of d.matchAll(/([MLHVCQAZ])([^MLHVCQAZ]*)/g)) {
+    const size = ARGUMENTS[command];
+    if (size === undefined) continue;
+    const numbers = (rest.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number);
+    for (let i = 0; i + size <= numbers.length; i += size) {
+      const values = numbers.slice(i, i + size);
+      if (command === 'H') go(values[0] ?? x, y);
+      else if (command === 'V') go(x, values[0] ?? y);
+      else if (command === 'A') {
+        for (const [ax, ay] of arcPoints(x, y, values)) go(ax, ay);
+      } else {
+        for (let j = 0; j < size; j += 2) go(values[j] ?? x, values[j + 1] ?? y);
+      }
+    }
+  }
+  return boxOf(xs, ys);
+}
+
+/** About where a shape is: text by an average letter width, a path by where it goes. */
 export function shapeBox(shape: Shape): Box {
   switch (shape.op) {
     case 'stroke':
@@ -187,18 +242,14 @@ export function shapeBox(shape: Shape): Box {
       return boxOf([shape.x1, shape.x2], [shape.y1, shape.y2]);
     case 'rect':
       return boxOf([shape.x, shape.x + shape.w], [shape.y, shape.y + shape.h]);
-    case 'ellipse':
-      return boxOf(
-        [shape.cx - shape.rx, shape.cx + shape.rx],
-        [shape.cy - shape.ry, shape.cy + shape.ry],
-      );
-    case 'path': {
-      const numbers = (shape.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
-      return boxOf(
-        numbers.filter((_, i) => i % 2 === 0),
-        numbers.filter((_, i) => i % 2 === 1),
-      );
+    case 'ellipse': {
+      const angle = ((shape.rotate ?? 0) * Math.PI) / 180;
+      const w = Math.hypot(shape.rx * Math.cos(angle), shape.ry * Math.sin(angle));
+      const h = Math.hypot(shape.rx * Math.sin(angle), shape.ry * Math.cos(angle));
+      return boxOf([shape.cx - w, shape.cx + w], [shape.cy - h, shape.cy + h]);
     }
+    case 'path':
+      return pathBox(shape.d);
   }
 }
 
@@ -290,6 +341,8 @@ export interface WhiteboardChanges {
   /** Changes when pages were added or removed: the board then loads itself again. */
   pageCount: number;
   objects: WhiteboardObjectView[];
+  /** There is more than fits in one answer: ask again at once, from `rev`. */
+  more: boolean;
   /** An agent or the tutor drew in the last minute: ask again soon. */
   live: boolean;
 }

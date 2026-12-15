@@ -87,11 +87,41 @@ describe('whiteboards', () => {
       detail.objects.map(({ id, author }) => [id, author]),
       [['b', 'user']],
     );
-    assert.deepEqual(
-      (await ok<WhiteboardChanges>('GET', `/${board.id}/changes?since=${String(changes.rev)}`))
-        .objects,
-      [],
+    // Just written, so told again in case it landed late; nothing newer than what was asked from.
+    const again = await ok<WhiteboardChanges>(
+      'GET',
+      `/${board.id}/changes?since=${String(changes.rev)}`,
     );
+    assert.equal(again.rev, changes.rev);
+    assert.ok(again.objects.every(({ rev }) => rev <= changes.rev));
+  });
+
+  it('come in parts when a board is more than one answer holds', async () => {
+    const board = await ok<WhiteboardDetail>('POST', '', { title: 'Full' }, 201);
+    const pageId = board.pages[0]?.id ?? '';
+    const points = Array.from({ length: 15_000 }, (_, i) => 100.5 + (i % 1000));
+    for (const write of ['a', 'b', 'c']) {
+      const upsert = Array.from({ length: 25 }, (_, i) => ({
+        pageId,
+        shape: { op: 'stroke', id: `${write}${String(i)}`, tool: 'pen', width: 5, points },
+      }));
+      await ok('POST', `/${board.id}/shapes`, { upsert });
+    }
+    const size = (answer: unknown): number => JSON.stringify(answer).length;
+    const detail = await ok<WhiteboardDetail>('GET', `/${board.id}`);
+    assert.ok(size(detail) < 5_000_000);
+    const seen = new Set(detail.objects.map(({ id }) => id));
+    assert.ok(seen.size < 75);
+    let { rev } = detail;
+    for (let more = true; more; ) {
+      const path = `/${board.id}/changes?since=${String(rev)}`;
+      const changes = await ok<WhiteboardChanges>('GET', path);
+      assert.ok(size(changes) < 5_000_000);
+      assert.ok(changes.rev > rev);
+      for (const { id } of changes.objects) seen.add(id);
+      ({ rev, more } = changes);
+    }
+    assert.equal(seen.size, 75);
   });
 
   it('refuse what is not a shape, and a page of another board', async () => {

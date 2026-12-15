@@ -73,6 +73,34 @@ async function deletePictures(prefix: string): Promise<void> {
   await deleteBoardPictures(keys);
 }
 
+/** Lambda answers with 6 MB at most. One write is at most 4 MB, so a revision always fits. */
+const ANSWER_BYTES = 4_500_000;
+
+/** As many whole revisions after `since` as one answer takes; what came late only if it fits too. */
+function whatFits(
+  found: readonly WhiteboardObjectData[],
+  since: number,
+): { objects: WhiteboardObjectData[]; rev: number; more: boolean } {
+  const bytes = (object: WhiteboardObjectData): number => Buffer.byteLength(JSON.stringify(object));
+  const fresh = found.filter(({ rev }) => rev > since);
+  const objects: WhiteboardObjectData[] = [];
+  let size = 0;
+  let last = since;
+  for (let i = 0; i < fresh.length; ) {
+    const rev = fresh[i]?.rev ?? 0;
+    const group = fresh.slice(i).filter((object) => object.rev === rev);
+    const more = group.reduce((sum, object) => sum + bytes(object), 0);
+    if (objects.length > 0 && size + more > ANSWER_BYTES) return { objects, rev: last, more: true };
+    objects.push(...group);
+    size += more;
+    last = rev;
+    i += group.length;
+  }
+  const late = found.filter(({ rev }) => rev <= since);
+  size += late.reduce((sum, object) => sum + bytes(object), 0);
+  return { objects: size > ANSWER_BYTES ? objects : [...late, ...objects], rev: last, more: false };
+}
+
 export class Whiteboard {
   readonly #scope: BoardScope;
   readonly #data: WhiteboardData;
@@ -135,9 +163,11 @@ export class Whiteboard {
       boards.objects(this.#scope, this.id),
       this.sources(),
     ]);
+    const first = whatFits(objects, 0);
     return {
       ...this.toView(),
-      rev: this.#data.rev,
+      // What doesn't fit is asked for as changes since this revision.
+      rev: first.more ? first.rev : this.#data.rev,
       pages: await Promise.all(
         pages.map(async ({ id, order, width, height, backgroundKey }) => ({
           id,
@@ -150,7 +180,7 @@ export class Whiteboard {
               : await getPresignedDownloadUrl(backgroundKey, PICTURE_TTL_SECONDS),
         })),
       ),
-      objects,
+      objects: first.objects,
       sources,
     };
   }
@@ -165,14 +195,19 @@ export class Whiteboard {
 
   /** What changed after revision `since`. */
   async changes(since: number, now: Date = new Date()): Promise<WhiteboardChanges> {
-    const { rev, pageCount, drawnAt } = this.#data;
+    const { rev, pageCount, drawnAt, updatedAt } = this.#data;
+    // A write takes its revision first and its shapes land after: for a while after the last one,
+    // shapes of a revision already told may still be arriving.
+    const quiet = rev <= since && now.getTime() - updatedAt.getTime() > LIVE_MS;
+    const found = quiet
+      ? []
+      : await (await getWhiteboardRepository()).objectsSince(this.#scope, this.id, since);
+    const { objects, more, rev: told } = whatFits(found, since);
     return {
-      rev,
+      rev: more ? told : rev,
       pageCount,
-      objects:
-        rev <= since
-          ? []
-          : await (await getWhiteboardRepository()).objectsSince(this.#scope, this.id, since),
+      objects,
+      more,
       live: drawnAt !== null && now.getTime() - drawnAt.getTime() < LIVE_MS,
     };
   }

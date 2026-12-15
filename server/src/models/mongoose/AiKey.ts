@@ -65,9 +65,12 @@ export const AiKeyRepository: IAiKeyRepository = {
   },
 
   async save(workspaceId, { id, ownerUserId, name, model, enc }) {
-    // The id is part of what the ciphertext is bound to, so a new key is a new document.
-    await AiKeyMongoModel.deleteOne({ workspaceId, ownerUserId });
-    await AiKeyMongoModel.create({ _id: id, workspaceId, ownerUserId, name, model, enc });
+    // The ciphertext is bound to the id, so the caller sealed it for this very document.
+    await AiKeyMongoModel.updateOne(
+      { _id: id, workspaceId, ownerUserId },
+      { $set: { name, model, enc, lastUsedAt: null } },
+      { upsert: true },
+    );
   },
 
   async setModel(workspaceId, ownerUserId, model) {

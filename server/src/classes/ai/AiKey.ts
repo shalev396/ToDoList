@@ -55,7 +55,9 @@ export const AiKey = {
       }
       throw new AppError(502, 'OpenRouter could not be reached. Try again in a moment.');
     }
-    const id = randomUUID();
+    // One key per member: the new one takes the old one's place, in one write.
+    const held = await (await getAiKeyRepository()).findMeta(caller.workspaceId, caller.userId);
+    const id = held?.id ?? randomUUID();
     const context = { workspaceId: caller.workspaceId, integrationId: id, provider: PROVIDER };
     const plaintext = Buffer.from(input.key, 'utf8');
     try {

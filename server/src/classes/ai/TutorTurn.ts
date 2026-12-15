@@ -40,6 +40,8 @@ export const TutorTurnBody = z.strictObject({
     .array(z.tuple([z.number().min(0).max(10_000), z.number().min(0).max(10_000)]))
     .max(20)
     .optional(),
+  /** The last thing asked in words, when this turn is a button: finds the same exercise again. */
+  about: z.string().trim().max(4000).default(''),
   /** What was said before, the oldest first. */
   history: z
     .array(z.strictObject({ role: z.enum(['user', 'assistant']), text: z.string().max(2000) }))
@@ -58,11 +60,19 @@ function errorCodeOf(error: unknown): TutorErrorCode {
   return error.status === 429 ? 'busy' : 'unavailable';
 }
 
+async function relevant(
+  board: Whiteboard,
+  { prompt, about, pageId }: TutorTurnInput,
+): ReturnType<Whiteboard['findRelevant']> {
+  const found = prompt === '' ? [] : await board.findRelevant(prompt, pageId);
+  return found.length > 0 ? found : board.findRelevant(about, pageId);
+}
+
 async function messagesFor(board: Whiteboard, input: TutorTurnInput): Promise<ChatMessage[]> {
   const [pages, objects, parts] = await Promise.all([
     board.pages(),
     board.objects(),
-    board.findRelevant(input.prompt, input.pageId),
+    relevant(board, input),
   ]);
   const { block } = board;
   const height = pages.find(({ id }) => id === input.pageId)?.height ?? PAGE_HEIGHT;

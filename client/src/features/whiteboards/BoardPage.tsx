@@ -390,10 +390,15 @@ export const BoardPage = memo(function BoardPage({
       return;
     }
     onUse(page.id);
+    // Text being typed is kept first: what follows stops the browser from moving the focus.
+    if (document.activeElement instanceof HTMLTextAreaElement) {
+      document.activeElement.blur();
+    }
     if (tool.tool === 'text' && (event.buttons & 32) === 0) {
       event.preventDefault();
       const point = at(event);
-      const old = objects
+      const old = store
+        .on(page.id)
         .filter(({ shape }) => shape.op === 'write' && touches(shape, point, 4))
         .at(-1);
       setDraft(

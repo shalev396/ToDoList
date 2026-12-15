@@ -104,7 +104,9 @@ function useLiveChanges(
         if (changes.pageCount !== pageCount) {
           onPages();
         }
-        if (changes.live) {
+        if (changes.more) {
+          wait = 0;
+        } else if (changes.live) {
           wait = POLL_LIVE_MS;
         } else if (Date.now() - changedAt > IDLE_AFTER_MS) {
           wait = POLL_IDLE_MS;
@@ -234,6 +236,7 @@ export function BoardView({
     store.merge({
       rev: board.rev,
       pageCount: board.pages.length,
+      more: false,
       live: false,
       objects: board.objects,
     });

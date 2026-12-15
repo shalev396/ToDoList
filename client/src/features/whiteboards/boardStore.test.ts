@@ -33,6 +33,32 @@ function board(fails = 0): { store: BoardStore; sent: Write[] } {
 }
 
 describe('BoardStore', () => {
+  it('keeps each write small enough for the server', async () => {
+    const { store, sent } = board();
+    const points = Array.from({ length: 15_000 }, (_, i) => 100.5 + (i % 1000));
+    const stroke = { op: 'stroke', tool: 'pen', color: 'ink', width: 5, points } as const;
+    const ids = Array.from({ length: 60 }, (_, i) => `s${String(i)}`);
+    store.apply({ upsert: ids.map((id) => ({ id, pageId: 'p', shape: { ...stroke, id } })) });
+    await store.flush();
+    assert.ok(sent.length > 1);
+    assert.ok(sent.every((write) => JSON.stringify(write).length < 4_000_000));
+    assert.equal(sent.flatMap(({ upsert }) => upsert).length, ids.length);
+  });
+
+  it('follows a shape an agent moved to another page', () => {
+    const { store } = board();
+    const from = (pageId: string, rev: number) => ({
+      rev,
+      pageCount: 2,
+      more: false,
+      live: true,
+      objects: [{ id: 'a', pageId, author: 'agent' as const, rev, shape: line('a') }],
+    });
+    store.merge(from('p', 1));
+    store.merge(from('q', 2));
+    assert.deepEqual([store.on('p').length, store.on('q').length], [0, 1]);
+  });
+
   it('sends changes in one batch, the last state of each shape only', async () => {
     const { store, sent } = board();
     store.apply({ upsert: [placed('a')] });
@@ -76,13 +102,14 @@ describe('BoardStore', () => {
       shape: line(id, x),
     });
     const objects = [from('mine', 99), from('theirs', 7)];
-    store.merge({ rev: 3, pageCount: 1, live: true, objects });
+    store.merge({ rev: 3, pageCount: 1, more: false, live: true, objects });
     assert.deepEqual(store.get('mine')?.shape, line('mine', 10));
     assert.equal(store.get('theirs')?.author, 'agent');
     await store.flush();
     store.merge({
       rev: 4,
       pageCount: 1,
+      more: false,
       live: true,
       objects: [{ ...from('theirs', 7), shape: null }],
     });
