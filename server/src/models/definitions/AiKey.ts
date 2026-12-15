@@ -20,7 +20,10 @@ export interface IAiKeyRepository {
     ownerUserId: string,
   ): Promise<(AiKeyData & { enc: CredentialEnvelope }) | null>;
   /** Replaces the member's key: one each per workspace. */
-  save(input: Omit<AiKeyData, 'lastUsedAt'> & { enc: CredentialEnvelope }): Promise<void>;
+  save(
+    workspaceId: string,
+    input: Omit<AiKeyData, 'lastUsedAt' | 'workspaceId'> & { enc: CredentialEnvelope },
+  ): Promise<void>;
   setModel(workspaceId: string, ownerUserId: string, model: string): Promise<boolean>;
   touch(workspaceId: string, ownerUserId: string, at: Date): Promise<void>;
   delete(workspaceId: string, ownerUserId: string): Promise<boolean>;

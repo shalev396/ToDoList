@@ -32,9 +32,9 @@ import {
 } from '../../types/whiteboards.js';
 import {
   createPresignedUpload,
+  deleteBoardPictures,
   getPresignedDownloadUrl,
   listObjectsInPrefix,
-  stageObjectStore,
   type PresignedUpload,
 } from '../../utils/s3Util.js';
 import type { Caller } from '../base/Caller.js';
@@ -64,7 +64,7 @@ const prefixOf = (scope: BoardScope, boardId?: string): string =>
 
 async function deletePictures(prefix: string): Promise<void> {
   const keys = await listObjectsInPrefix(prefix);
-  if (keys.length > 0) await stageObjectStore().deleteMany(keys);
+  await deleteBoardPictures(keys);
 }
 
 export class Whiteboard {
@@ -208,7 +208,7 @@ export class Whiteboard {
     if (page === undefined) throw new NotFoundError();
     if (pages.length === 1) throw new AppError(409, 'A whiteboard keeps at least one page');
     await (await getWhiteboardRepository()).deletePage(this.#scope, this.id, pageId);
-    if (page.backgroundKey !== null) await stageObjectStore().delete(page.backgroundKey);
+    if (page.backgroundKey !== null) await deleteBoardPictures([page.backgroundKey]);
   }
 
   async #addPages(

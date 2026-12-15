@@ -115,6 +115,8 @@ export const ERROR_CODES = [
   /** PERMISSIONS-V2 ruling 9: a viewer can't connect an integration (or is no longer a member). */
   'oauth_not_editor',
   'oauth_limit',
+  /** The member's own Notability isn't connected, or no longer accepts us. */
+  'notability_not_connected',
   'oauth_failed',
   /** A member asked for an agent-key scope their role does not permit. */
   'scope_not_allowed',

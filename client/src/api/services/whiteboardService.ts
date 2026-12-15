@@ -2,6 +2,7 @@ import { api } from '@/api/instance';
 import type { ApiRequestConfig } from '@/types';
 import type { ApiSuccessResponse } from '@api-types/api-contracts';
 import type { AiKeyStatus, TutorModel } from '@api-types/ai';
+import type { NotabilityNote, NotabilityStatus } from '@api-types/notability';
 import type {
   Shape,
   WhiteboardChanges,
@@ -107,3 +108,32 @@ export async function setAiModel(wid: string, model: TutorModel): Promise<AiKeyS
 export async function removeAiKey(wid: string): Promise<AiKeyStatus> {
   return (await api.delete<ApiSuccessResponse<AiKeyStatus>>(keyPath(wid))).data.data;
 }
+
+export async function removeDocument(wid: string, id: string, sourceId: string): Promise<void> {
+  await api.delete(boardPath(wid, id, 'sources', sourceId));
+}
+
+// ─── The member's own Notability, read only ──────────────────────────────────
+
+const notabilityPath = (wid: string, rest = ''): string =>
+  `/private/workspaces/${encodeURIComponent(wid)}/notability${rest}`;
+
+export const getNotability = (wid: string, config?: ApiRequestConfig) =>
+  read<NotabilityStatus>(notabilityPath(wid), config);
+
+export const startNotability = (wid: string, lng: 'en' | 'he') =>
+  post<{ authorizeUrl: string }>(notabilityPath(wid, '/oauth/start'), { lng });
+
+export async function removeNotability(wid: string): Promise<NotabilityStatus> {
+  return (await api.delete<ApiSuccessResponse<NotabilityStatus>>(notabilityPath(wid))).data.data;
+}
+
+export const searchNotability = (wid: string, q: string, config?: ApiRequestConfig) =>
+  read<NotabilityNote[]>(notabilityPath(wid, `/notes?q=${encodeURIComponent(q)}`), config);
+
+export const attachNotabilityNote = (wid: string, id: string, note: NotabilityNote) =>
+  post<unknown>(
+    boardPath(wid, id, 'notability'),
+    { noteId: note.id, title: note.title },
+    { suppressErrorToast: true },
+  );

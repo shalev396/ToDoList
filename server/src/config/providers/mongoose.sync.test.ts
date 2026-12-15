@@ -64,7 +64,8 @@ describe('syncMongo (sync-db on MongoDB)', () => {
     assert.ok(first.includes('TravelProfiles: indexes ok (2), validator ok'), first.join('\n'));
     // Whiteboards add five collections, the tutor's keys one (one key each per workspace).
     assert.ok(first.includes('AiKeys: indexes ok (1)'), first.join('\n'));
-    assert.equal(first.length, 32, first.join('\n'));
+    assert.ok(first.includes('NotabilityLinks: indexes ok (2)'), first.join('\n'));
+    assert.equal(first.length, 33, first.join('\n'));
   });
 
   it('reports collection names and counts only, never a value', () => {

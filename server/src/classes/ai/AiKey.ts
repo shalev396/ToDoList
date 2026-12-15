@@ -61,9 +61,8 @@ export const AiKey = {
     try {
       await (
         await getAiKeyRepository()
-      ).save({
+      ).save(caller.workspaceId, {
         id,
-        workspaceId: caller.workspaceId,
         ownerUserId: caller.userId,
         name: input.name,
         model: input.model,

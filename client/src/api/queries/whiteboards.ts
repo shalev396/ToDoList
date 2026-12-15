@@ -5,10 +5,13 @@ import {
   createWhiteboard,
   deleteWhiteboard,
   getAiKey,
+  getNotability,
   getWhiteboard,
   listWhiteboards,
   removeAiKey,
+  removeNotability,
   saveAiKey,
+  searchNotability,
   setAiModel,
 } from '@/api/services/whiteboardService';
 import type { AiKeyStatus, TutorModel } from '@api-types/ai';
@@ -83,3 +86,29 @@ export const useSetAiModel = (workspaceId: string) =>
 
 export const useRemoveAiKey = (workspaceId: string) =>
   useAiKeyChange<undefined>(workspaceId, () => removeAiKey(workspaceId));
+
+export function useNotability(workspaceId: string) {
+  return useQuery({
+    queryKey: queryKeys.notability(workspaceId),
+    queryFn: ({ signal }) => getNotability(workspaceId, { signal, suppressErrorToast: true }),
+  });
+}
+
+export function useNotabilityNotes(workspaceId: string, query: string) {
+  return useQuery({
+    queryKey: queryKeys.notabilityNotes(workspaceId, query),
+    retry: false,
+    queryFn: ({ signal }) =>
+      searchNotability(workspaceId, query, { signal, suppressErrorToast: true }),
+  });
+}
+
+export function useRemoveNotability(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => removeNotability(workspaceId),
+    onSuccess: (status) => {
+      queryClient.setQueryData(queryKeys.notability(workspaceId), status);
+    },
+  });
+}

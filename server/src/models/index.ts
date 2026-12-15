@@ -35,6 +35,10 @@ import {
   type ITravelProfileRepository,
 } from './definitions/TravelProfile.js';
 import { AI_KEY_TABLE_NAME, type IAiKeyRepository } from './definitions/AiKey.js';
+import {
+  NOTABILITY_LINK_TABLE_NAME,
+  type INotabilityLinkRepository,
+} from './definitions/NotabilityLink.js';
 import { WHITEBOARD_TABLE_NAME, type IWhiteboardRepository } from './definitions/Whiteboard.js';
 import { VIEW_TABLE_NAME, type IViewRepository } from './definitions/View.js';
 import { WORKSPACE_TABLE_NAME, type IWorkspaceRepository } from './definitions/Workspace.js';
@@ -237,6 +241,11 @@ export const getPlaceRepository = mongoOnly<IPlaceRepository>(
 export const getAiKeyRepository = mongoOnly<IAiKeyRepository>(
   AI_KEY_TABLE_NAME,
   async () => (await import('./mongoose/AiKey.js')).AiKeyRepository,
+);
+
+export const getNotabilityLinkRepository = mongoOnly<INotabilityLinkRepository>(
+  NOTABILITY_LINK_TABLE_NAME,
+  async () => (await import('./mongoose/NotabilityLink.js')).NotabilityLinkRepository,
 );
 
 export const getWhiteboardRepository = mongoOnly<IWhiteboardRepository>(

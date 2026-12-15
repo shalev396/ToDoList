@@ -27,6 +27,7 @@ import { WorkspaceEntity } from '../base/WorkspaceEntity.js';
 import { AuditLog } from '../AuditLog.js';
 import { Integration } from '../integration/index.js';
 import { AiKey } from '../ai/AiKey.js';
+import { NotabilityLink } from '../notability/NotabilityLink.js';
 import { Whiteboard } from '../whiteboard/Whiteboard.js';
 import { TravelData } from '../travel/TravelData.js';
 import { assertOwner } from './ownerOnly.js';
@@ -187,6 +188,7 @@ export class Member extends WorkspaceEntity<MembershipData> implements Auditable
       await TravelData.forgetMember(caller.workspaceId, userId);
       await Whiteboard.forgetMember(caller.workspaceId, userId);
       await AiKey.forgetMember(caller.workspaceId, userId);
+      await NotabilityLink.forgetMember(caller.workspaceId, userId);
       const finished = await Integration.disconnectAllOf(caller.workspaceId, caller.actor, userId);
       if (finished === 0) throw new AppError(404, 'Member not found');
       return;
@@ -233,6 +235,7 @@ export class Member extends WorkspaceEntity<MembershipData> implements Auditable
     await TravelData.forgetMember(workspaceId, userId);
     await Whiteboard.forgetMember(workspaceId, userId);
     await AiKey.forgetMember(workspaceId, userId);
+    await NotabilityLink.forgetMember(workspaceId, userId);
   }
 
   /** Every active member's membership ends (a workspace is deleted), one by one. */

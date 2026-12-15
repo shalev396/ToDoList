@@ -48,6 +48,19 @@ export const whiteboards = {
     tooManyPages: 'A document can have up to 200 pages.',
     failed: 'The import didn’t finish. Try again.',
   },
+  notability: {
+    open: 'Documents and Notability',
+    title: 'What the tutor can read',
+    body: 'Imported PDFs are here already. Add a Notability note and the tutor can use its text and lecture transcript. Notability itself is never changed.',
+    search: 'Search your Notability notes',
+    find: 'Search',
+    add: 'Add',
+    addNote: 'Add {{title}}',
+    removeNote: 'Remove {{title}}',
+    nothing: 'No notes matched. Try other words.',
+    failed: 'Notability didn’t answer. Try again in a moment.',
+    connect: 'Connect Notability',
+  },
   delete: {
     open: 'Delete {{title}}',
     title: 'Delete “{{title}}”?',
@@ -118,4 +131,13 @@ export const aiKey = {
   claudeHint:
     'Claude can read your whiteboards and draw on them, on your own Claude plan. Give its key the whiteboard access.',
   claudeOpen: 'Agent keys',
+  notability: {
+    title: 'Notability',
+    hint: 'Read only: find your notes and lecture transcripts and give them to the tutor. Needs Notability Plus or higher.',
+    connect: 'Connect Notability',
+    connected: 'Connected',
+    disconnect: 'Disconnect',
+    expired: 'Notability signed you out. Connect it again.',
+    failed: 'Notability wasn’t connected. Try again.',
+  },
 };

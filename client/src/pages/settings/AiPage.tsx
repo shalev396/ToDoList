@@ -1,9 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { KeyRound } from 'lucide-react';
 import { isAxiosError } from 'axios';
-import { useAiKey, useRemoveAiKey, useSaveAiKey, useSetAiModel } from '@/api/queries/whiteboards';
+import {
+  useAiKey,
+  useNotability,
+  useRemoveAiKey,
+  useRemoveNotability,
+  useSaveAiKey,
+  useSetAiModel,
+} from '@/api/queries/whiteboards';
+import { startNotability } from '@/api/services/whiteboardService';
 import { FormError } from '@/components/auth/auth-ui';
 import { dateLocale } from '@/components/items/format';
 import { PageMetadata } from '@/components/shared/PageMetadata';
@@ -204,6 +212,61 @@ function SavedKey({ workspaceId, status }: { workspaceId: string; status: AiKeyS
   );
 }
 
+/** The member's own Notability, read only: its sign-in page is Notability's, and comes back here. */
+function Notability({ workspaceId }: { workspaceId: string }) {
+  const { t } = useTranslation();
+  const { language } = useLanguage();
+  const [search] = useSearchParams();
+  const status = useNotability(workspaceId);
+  const remove = useRemoveNotability(workspaceId);
+  const [leaving, setLeaving] = useState(false);
+  const connect = async () => {
+    setLeaving(true);
+    try {
+      const { authorizeUrl } = await startNotability(workspaceId, language === 'he' ? 'he' : 'en');
+      window.location.assign(authorizeUrl);
+    } catch {
+      setLeaving(false);
+    }
+  };
+  if (status.data?.connected === true) {
+    return (
+      <div className="flex items-center gap-3 rounded-md border p-3">
+        <p role="status" className="flex-1 text-sm">
+          {t('aiKey.notability.connected')}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={remove.isPending}
+          onClick={() => {
+            remove.mutate();
+          }}
+        >
+          {t('aiKey.notability.disconnect')}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {status.data?.expired === true ? (
+        <FormError>{t('aiKey.notability.expired')}</FormError>
+      ) : search.get('notability') === 'failed' ? (
+        <FormError>{t('aiKey.notability.failed')}</FormError>
+      ) : null}
+      <Button
+        variant="outline"
+        className="self-start"
+        disabled={leaving || status.isPending}
+        onClick={() => void connect()}
+      >
+        {t('aiKey.notability.connect')}
+      </Button>
+    </>
+  );
+}
+
 function AiSetup({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
   const { language } = useLanguage();
@@ -242,6 +305,13 @@ function AiSetup({ workspaceId }: { workspaceId: string }) {
         <Button asChild variant="outline" className="self-start">
           <Link to={pathTo(ROUTES.AGENT_KEYS, language)}>{t('aiKey.claudeOpen')}</Link>
         </Button>
+      </SettingsSection>
+      <SettingsSection
+        id="ai-notability"
+        title={t('aiKey.notability.title')}
+        hint={t('aiKey.notability.hint')}
+      >
+        <Notability workspaceId={workspaceId} />
       </SettingsSection>
     </>
   );

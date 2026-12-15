@@ -1,0 +1,276 @@
+/**
+ * A member's own Notability, read only. Signing in follows the same rules as every other OAuth
+ * sign-in (integration/OAuthFlow.ts): a single-use ten-minute state bound to the member and the
+ * browser, PKCE, a fixed page to come back to. The tokens are sealed like credentials, opened for
+ * one request at a time and never leave the server: anyone may learn only NotabilityStatus.
+ */
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
+
+import { AppError } from '../../errors/AppError.js';
+import type { NotabilityLinkData } from '../../models/definitions/NotabilityLink.js';
+import { OAUTH_STATE_TTL_MS } from '../../models/definitions/OAuthState.js';
+import { getNotabilityLinkRepository } from '../../models/index.js';
+import { open, seal } from '../../services/crypto/envelope.js';
+import { sha256Hex } from '../../services/crypto/hashing.js';
+import { stageKeyProvider } from '../../services/crypto/stageKeyProvider.js';
+import { logger } from '../../services/logger.js';
+import {
+  callbackUrl,
+  DEFAULT_LANGUAGE,
+  languageOf,
+  randomToken,
+  TOKEN_SHAPE,
+} from '../../services/oauth/common.js';
+import type { NotabilityNote, NotabilityStatus } from '../../types/notability.js';
+import { AuditLog } from '../AuditLog.js';
+import { Actor, type ActorOrigin } from '../base/Actor.js';
+import { AuditTarget } from '../base/AuditTarget.js';
+import { Caller } from '../base/Caller.js';
+import { notesIn, readTool, searchTool, textIn, transcriptTool } from './notes.js';
+import {
+  authorizeUrl,
+  exchangeCode,
+  NotabilityError,
+  NotabilitySession,
+  refreshTokens,
+  registerClient,
+  type NotabilityTokens,
+} from './notabilityApi.js';
+
+const PROVIDER = 'notability';
+const CALLBACK_PATH = '/api/public/oauth/notability/callback';
+/** A token about to run out is renewed before it is used. */
+const RENEW_BEFORE_MS = 60_000;
+/** A long lecture is about this much text; more is cut. */
+const TEXT_MAX = 400_000;
+
+const Sealed = z.object({
+  accessToken: z.string(),
+  refreshToken: z.string().nullable(),
+  expiresAt: z.number().nullable(),
+});
+
+type Link = Pick<NotabilityLinkData, 'id' | 'workspaceId'>;
+const contextOf = ({
+  id,
+  workspaceId,
+}: Link): { workspaceId: string; integrationId: string; provider: string } => ({
+  workspaceId,
+  integrationId: id,
+  provider: PROVIDER,
+});
+
+async function saveTokens(
+  link: Link,
+  clientId: string,
+  tokens: NotabilityTokens,
+): Promise<boolean> {
+  const plaintext = Buffer.from(JSON.stringify(tokens), 'utf8');
+  try {
+    const enc = await seal(plaintext, contextOf(link), stageKeyProvider());
+    const links = await getNotabilityLinkRepository();
+    return await links.saveTokens(link.workspaceId, link.id, clientId, enc);
+  } finally {
+    plaintext.fill(0);
+  }
+}
+
+const sameBrowser = (nonce: string | null, hash: string): boolean =>
+  nonce !== null &&
+  TOKEN_SHAPE.test(nonce) &&
+  timingSafeEqual(Buffer.from(sha256Hex(nonce), 'hex'), Buffer.from(hash, 'hex'));
+
+const backTo = (lng: string, result: 'connected' | 'failed'): string =>
+  `/${languageOf(lng)}/settings/ai?notability=${result}`;
+
+const reconnect = (): AppError =>
+  new AppError(409, 'Connect Notability first', { code: 'notability_not_connected' });
+
+/** Notability's failure as ours: never its text. */
+function failure(error: unknown): AppError {
+  if (error instanceof AppError) return error;
+  if (error instanceof NotabilityError) {
+    if (error.status === 429) return new AppError(429, 'Notability is busy. Try again soon.');
+    logger.warn('Notability request failed', { status: error.status });
+  }
+  return new AppError(502, 'Notability could not be reached. Try again in a moment.');
+}
+
+/** Notability changed its tools: their names (no content) are what it takes to follow. */
+function unknownTools(tools: readonly { name: string }[]): AppError {
+  logger.warn('Notability has no tool we know how to use', {
+    tools: tools.map(({ name }) => name.slice(0, 60)).slice(0, 40),
+  });
+  return new AppError(502, 'Notability shares notes in a way this app does not know yet.');
+}
+
+export const NotabilityLink = {
+  async status(caller: Caller): Promise<NotabilityStatus> {
+    const links = await getNotabilityLinkRepository();
+    const row = await links.findMeta(caller.workspaceId, caller.userId);
+    return { connected: row?.connected ?? false, expired: row?.expired ?? false };
+  },
+
+  async start(
+    caller: Caller,
+    lng: string | undefined,
+  ): Promise<{ authorizeUrl: string; browserNonce: string }> {
+    const redirectUri = callbackUrl(CALLBACK_PATH);
+    let clientId: string;
+    try {
+      clientId = await registerClient(redirectUri);
+    } catch (error) {
+      throw failure(error);
+    }
+    const [state, codeVerifier, browserNonce] = [randomToken(), randomToken(), randomToken()];
+    await (
+      await getNotabilityLinkRepository()
+    ).begin(caller.workspaceId, caller.userId, {
+      stateHash: sha256Hex(state),
+      browserHash: sha256Hex(browserNonce),
+      codeVerifier,
+      clientId,
+      lng: lng ?? DEFAULT_LANGUAGE,
+      startedAt: new Date(),
+    });
+    const challenge = createHash('sha256').update(codeVerifier).digest('base64url');
+    return {
+      authorizeUrl: authorizeUrl({ clientId, redirectUri, state, challenge }),
+      browserNonce,
+    };
+  },
+
+  /** The public callback: always the settings page, with one word of how it went. */
+  async consume(
+    query: Readonly<Record<string, unknown>>,
+    browserNonce: string | null,
+    origin: ActorOrigin,
+  ): Promise<string> {
+    const { state, code } = query;
+    if (typeof state !== 'string' || !TOKEN_SHAPE.test(state)) {
+      return backTo(DEFAULT_LANGUAGE, 'failed');
+    }
+    const link = await (await getNotabilityLinkRepository()).claim(sha256Hex(state));
+    if (link === null) return backTo(DEFAULT_LANGUAGE, 'failed');
+    const { pending } = link;
+    if (
+      Date.now() - pending.startedAt.getTime() > OAUTH_STATE_TTL_MS ||
+      !sameBrowser(browserNonce, pending.browserHash) ||
+      typeof code !== 'string' ||
+      code === '' ||
+      code.length > 4096
+    ) {
+      return backTo(pending.lng, 'failed');
+    }
+    try {
+      // Still a member of the workspace it was started from.
+      const caller = await Caller.enter(link.workspaceId, Actor.user(link.ownerUserId, origin));
+      if (caller === null) return backTo(pending.lng, 'failed');
+      const tokens = await exchangeCode({
+        clientId: pending.clientId,
+        redirectUri: callbackUrl(CALLBACK_PATH),
+        code,
+        verifier: pending.codeVerifier,
+      });
+      if (!(await saveTokens(link, pending.clientId, tokens))) {
+        return backTo(pending.lng, 'failed');
+      }
+      await AuditLog.record(caller, 'notability.connect', AuditTarget.of('notability', link.id));
+      return backTo(pending.lng, 'connected');
+    } catch (error) {
+      logger.warn('A Notability sign-in failed', {
+        errorName: error instanceof Error ? error.name : typeof error,
+        ...(error instanceof NotabilityError ? { status: error.status } : {}),
+      });
+      return backTo(pending.lng, 'failed');
+    }
+  },
+
+  async remove(caller: Caller): Promise<void> {
+    const links = await getNotabilityLinkRepository();
+    const row = await links.findMeta(caller.workspaceId, caller.userId);
+    if (row === null) return;
+    await links.delete(caller.workspaceId, caller.userId);
+    await AuditLog.record(caller, 'notability.disconnect', AuditTarget.of('notability', row.id));
+  },
+
+  async search(caller: Caller, query: string): Promise<NotabilityNote[]> {
+    return NotabilityLink.use(caller, async (session) => {
+      const tools = await session.tools();
+      const tool = searchTool(tools);
+      if (tool === null) throw unknownTools(tools);
+      const found = await session.call(tool.name, { [tool.argument]: query });
+      return notesIn(found.data).slice(0, 30);
+    });
+  },
+
+  /** A note's text, and its lecture's transcript when it has one. */
+  async read(caller: Caller, noteId: string): Promise<string> {
+    return NotabilityLink.use(caller, async (session) => {
+      const tools = await session.tools();
+      const tool = readTool(tools);
+      if (tool === null) throw unknownTools(tools);
+      const parts = [textIn(await session.call(tool.name, { [tool.argument]: noteId }))];
+      const spoken = transcriptTool(tools);
+      if (spoken !== null) {
+        try {
+          parts.push(textIn(await session.call(spoken.name, { [spoken.argument]: noteId })));
+        } catch (error) {
+          // Most notes have no recording: the note itself is still worth having.
+          if (!(error instanceof NotabilityError) || error.status === 401) throw error;
+        }
+      }
+      return parts
+        .filter((part) => part !== '')
+        .join('\n\n')
+        .slice(0, TEXT_MAX);
+    });
+  },
+
+  /** Runs `fn` signed in as the caller; 409 when they are not connected (or no longer). */
+  async use<T>(caller: Caller, fn: (session: NotabilitySession) => Promise<T>): Promise<T> {
+    const links = await getNotabilityLinkRepository();
+    const row = await links.findSealedTokens(caller.workspaceId, caller.userId);
+    const clientId = row?.clientId ?? null;
+    if (row === null || clientId === null) throw reconnect();
+    const plaintext = await open(
+      row.enc as Parameters<typeof open>[0],
+      contextOf(row),
+      stageKeyProvider(),
+    );
+    let tokens: NotabilityTokens = Sealed.parse(JSON.parse(plaintext.toString('utf8')));
+    plaintext.fill(0);
+    const expired = async (): Promise<AppError> => {
+      await links.setExpired(row.workspaceId, row.id);
+      return reconnect();
+    };
+    if (tokens.expiresAt !== null && tokens.expiresAt - Date.now() < RENEW_BEFORE_MS) {
+      if (tokens.refreshToken === null) throw await expired();
+      try {
+        tokens = await refreshTokens(clientId, tokens.refreshToken);
+      } catch (error) {
+        // 400 (invalid_grant) or 401: the refresh token no longer works.
+        if (error instanceof NotabilityError && [400, 401].includes(error.status)) {
+          throw await expired();
+        }
+        throw failure(error);
+      }
+      await saveTokens(row, clientId, tokens);
+    }
+    try {
+      return await fn(await NotabilitySession.open(tokens.accessToken));
+    } catch (error) {
+      if (error instanceof NotabilityError && error.status === 401) throw await expired();
+      throw failure(error);
+    }
+  },
+
+  async forgetMember(workspaceId: string, userId: string): Promise<void> {
+    await (await getNotabilityLinkRepository()).delete(workspaceId, userId);
+  },
+
+  async forgetWorkspace(workspaceId: string): Promise<void> {
+    await (await getNotabilityLinkRepository()).deleteForWorkspace(workspaceId);
+  },
+};

@@ -406,6 +406,8 @@ before(async () => {
   // OpenRouter accepts every key, and nothing leaves the machine.
   const { setOpenRouterForTests } = await import('../../classes/ai/openRouter.js');
   setOpenRouterForTests(() => Promise.resolve(new Response('{}')));
+  const { setNotabilityForTests } = await import('../../classes/notability/notabilityApi.js');
+  setNotabilityForTests(() => Promise.resolve(new Response('{"client_id":"fake"}')));
   await seed();
 });
 

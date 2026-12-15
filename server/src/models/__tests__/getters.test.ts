@@ -31,6 +31,7 @@ const MONGO_ONLY_GETTERS = [
   'getTravelProfileRepository',
   'getWhiteboardRepository',
   'getAiKeyRepository',
+  'getNotabilityLinkRepository',
 ] as const;
 
 describe('repository getters when DATABASE_URL is PostgreSQL', () => {

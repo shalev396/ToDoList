@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ChevronLeft,
+  BookOpen,
   Ellipsis,
   FileDown,
   FileUp,
@@ -41,6 +42,7 @@ import { BoardPage, PageShapes } from '@/features/whiteboards/BoardPage';
 import { BoardStore } from '@/features/whiteboards/boardStore';
 import { BoardToolbar } from '@/features/whiteboards/BoardToolbar';
 import { ImportError, importPdf } from '@/features/whiteboards/importPdf';
+import { NotabilityDialog } from '@/features/whiteboards/NotabilityDialog';
 import { storedTool, storeTool, type ToolState } from '@/features/whiteboards/tools';
 import { TutorPanel } from '@/features/whiteboards/TutorPanel';
 import { useBoardGestures } from '@/features/whiteboards/useBoardGestures';
@@ -318,6 +320,7 @@ export function BoardView({
     setSelection(ids.length === 0 ? undefined : { pageId, ids });
   }, []);
 
+  const [documents, setDocuments] = useState(false);
   const importFile = async (file: File) => {
     setProgress({ done: 0, of: 0 });
     try {
@@ -455,6 +458,14 @@ export function BoardView({
               <FileUp />
               {t('whiteboards.import.open')}
             </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                setDocuments(true);
+              }}
+            >
+              <BookOpen />
+              {t('whiteboards.notability.open')}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void exportPdf()}>
               <FileDown />
               {t('whiteboards.export')}
@@ -470,6 +481,17 @@ export function BoardView({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {documents ? (
+          <NotabilityDialog
+            workspaceId={workspaceId}
+            boardId={board.id}
+            sources={board.sources}
+            onChange={reload}
+            onClose={() => {
+              setDocuments(false);
+            }}
+          />
+        ) : null}
         <input
           ref={picker}
           type="file"

@@ -49,6 +49,19 @@ export const whiteboards = {
     tooManyPages: 'מסמך יכול להכיל עד 200 עמודים.',
     failed: 'הייבוא לא הושלם. נסו שוב.',
   },
+  notability: {
+    open: 'מסמכים ו-Notability',
+    title: 'מה המורה יכול לקרוא',
+    body: 'קובצי PDF שייבאתם כבר כאן. הוסיפו מחברת מ-Notability, והמורה יוכל להשתמש בטקסט ובתמלול ההרצאה שלה. ב-Notability עצמו שום דבר לא משתנה.',
+    search: 'חיפוש במחברות שלכם ב-Notability',
+    find: 'חיפוש',
+    add: 'הוספה',
+    addNote: 'הוספת {{title}}',
+    removeNote: 'הסרת {{title}}',
+    nothing: 'לא נמצאו מחברות. נסו מילים אחרות.',
+    failed: 'Notability לא ענה. נסו שוב בעוד רגע.',
+    connect: 'חיבור Notability',
+  },
   delete: {
     open: 'מחיקת {{title}}',
     title: 'למחוק את „{{title}}”?',
@@ -116,4 +129,13 @@ export const aiKey = {
   claudeHint:
     'Claude יכול לקרוא את הלוחות שלכם ולצייר עליהם, במסגרת המנוי שלכם. תנו למפתח שלו גישה ללוחות.',
   claudeOpen: 'מפתחות לסוכנים',
+  notability: {
+    title: 'Notability',
+    hint: 'קריאה בלבד: מצאו מחברות ותמלולי הרצאות ותנו אותם למורה. נדרש Notability Plus ומעלה.',
+    connect: 'חיבור Notability',
+    connected: 'מחובר',
+    disconnect: 'ניתוק',
+    expired: 'Notability ניתק אתכם. חברו אותו שוב.',
+    failed: 'החיבור ל-Notability לא הושלם. נסו שוב.',
+  },
 };

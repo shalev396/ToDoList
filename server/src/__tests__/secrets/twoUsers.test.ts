@@ -330,6 +330,8 @@ before(async () => {
   // A's whiteboard and the name of A's tutor key: whiteboards are their owner's alone.
   const { setOpenRouterForTests } = await import('../../classes/ai/openRouter.js');
   setOpenRouterForTests(() => Promise.resolve(new Response('{}')));
+  const { setNotabilityForTests } = await import('../../classes/notability/notabilityApi.js');
+  setNotabilityForTests(() => Promise.resolve(new Response('{"client_id":"fake"}')));
   await asA('PUT', `${base}/ai-key`, {
     key: OPENROUTER_KEY,
     name: mark('tutor key name', `Study ${MARK}`),

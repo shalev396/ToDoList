@@ -36,6 +36,7 @@ import { AuditTarget } from '../base/AuditTarget.js';
 import { AuditLog } from '../AuditLog.js';
 import { Integration } from '../integration/index.js';
 import { AiKey } from '../ai/AiKey.js';
+import { NotabilityLink } from '../notability/NotabilityLink.js';
 import { Whiteboard } from '../whiteboard/Whiteboard.js';
 import { TravelData } from '../travel/TravelData.js';
 import { Invite } from './Invite.js';
@@ -134,6 +135,7 @@ export abstract class WorkspaceTeardown {
     await TravelData.forgetWorkspace(this.#workspaceId);
     await Whiteboard.forgetWorkspace(this.#workspaceId);
     await AiKey.forgetWorkspace(this.#workspaceId);
+    await NotabilityLink.forgetWorkspace(this.#workspaceId);
   }
 
   /** The topics, hard-deleted: the integrations, items, containers and dashboards are gone. */

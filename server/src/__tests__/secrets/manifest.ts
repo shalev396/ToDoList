@@ -136,6 +136,14 @@ export const MANIFEST: readonly Entry[] = [
     query: 'state=FAKEstate0123456789abcdefghijklmnopqrstuvwxyzA&code=FAKE-code-0123',
     expect: [4],
   },
+  // Notability's callback: the same contract; an unknown state goes back to the settings page.
+  {
+    method: 'GET',
+    path: '/api/public/oauth/notability/callback',
+    as: 'anon',
+    query: 'state=FAKEstate0123456789abcdefghijklmnopqrstuvwxyzA&code=FAKE-code-0123',
+    expect: [4],
+  },
   // The GitHub, Jira, ClickUp and Linear OAuth callbacks: the same contract as Google's.
   {
     method: 'GET',
@@ -411,6 +419,23 @@ export const MANIFEST: readonly Entry[] = [
     expect: [2],
     noBadInput: true,
   },
+  // Notability, not connected in this suite: nothing to read, and a start reaches a stand-in.
+  { method: 'GET', path: `${W}/notability`, expect: [2] },
+  {
+    method: 'POST',
+    path: `${W}/notability/oauth/start`,
+    body: () => ({ lng: 'en' }),
+    expect: [2],
+  },
+  { method: 'GET', path: `${W}/notability/notes`, query: 'q=limits', expect: [4] },
+  {
+    method: 'POST',
+    path: `${W}/whiteboards/:bid/notability`,
+    params: board,
+    body: () => ({ noteId: 'note-1', title: 'Limits' }),
+    expect: [4],
+  },
+  { method: 'DELETE', path: `${W}/notability`, expect: [2], noBadInput: true },
   { method: 'GET', path: `${W}/ai-key`, expect: [2] },
   {
     method: 'PUT',

@@ -51,6 +51,7 @@ export const errors = {
     createRateLimited: 'יצרת הרבה פריטים שם בשעה האחרונה. נסו שוב מאוחר יותר.',
     needsDueDate: 'אירוע ביומן צריך תאריך יעד.',
     integrationNotFound: 'אפשר להוסיף לבלוק רק חיבורים שלכם. בקשו מהבעלים שלהם להוסיף את שלהם.',
+    notabilityNotConnected: 'קודם חברו את Notability, בהגדרות ← מורה AI.',
     oauthUnavailable: 'החיבור עם Google עוד לא הוגדר בשרת הזה.',
     oauthDenied: 'יומן Google לא חובר: הגישה נדחתה.',
     oauthStateInvalid: 'קישור ההתחברות לא תקף בדפדפן הזה. התחילו שוב מ"חיבור יומן Google".',

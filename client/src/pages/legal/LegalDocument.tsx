@@ -7,7 +7,7 @@ import { app } from '@/data';
 import { pageTitle } from '@/data/pageTitles';
 
 /** The date the legal text was last changed. Update it with the text. */
-const LAST_UPDATED = new Date(2026, 10, 23);
+const LAST_UPDATED = new Date(2026, 11, 15);
 
 export interface LegalDocumentProps {
   doc: 'privacy' | 'terms';

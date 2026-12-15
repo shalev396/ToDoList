@@ -64,7 +64,7 @@ export const AiKeyRepository: IAiKeyRepository = {
     return doc?.enc === undefined ? null : { ...toData(doc), enc: doc.enc };
   },
 
-  async save({ id, workspaceId, ownerUserId, name, model, enc }) {
+  async save(workspaceId, { id, ownerUserId, name, model, enc }) {
     // The id is part of what the ciphertext is bound to, so a new key is a new document.
     await AiKeyMongoModel.deleteOne({ workspaceId, ownerUserId });
     await AiKeyMongoModel.create({ _id: id, workspaceId, ownerUserId, name, model, enc });

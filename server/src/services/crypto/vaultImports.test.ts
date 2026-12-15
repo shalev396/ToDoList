@@ -51,6 +51,8 @@ const STAGE_KEY_PROVIDER = 'services/crypto/stageKeyProvider.ts';
 const JOIN_LINK_VAULT = 'classes/workspace/JoinLink.ts';
 /** Seals and opens a member's own OpenRouter key; it never touches integration credentials. */
 const AI_KEY_VAULT = 'classes/ai/AiKey.ts';
+/** Seals and opens a member's own Notability sign-in, in a collection of its own. */
+const NOTABILITY_VAULT = 'classes/notability/NotabilityLink.ts';
 const CREDENTIAL_MODULES = new Set([
   'models/mongoose/Credential.ts',
   'models/definitions/Credential.ts',
@@ -70,6 +72,7 @@ const ENVELOPE_IMPORTERS = new Set([
   STAGE_KEY_PROVIDER,
   JOIN_LINK_VAULT,
   AI_KEY_VAULT,
+  NOTABILITY_VAULT,
 ]);
 
 /** Besides tests, only these name `findSealed` (the one read that returns the ciphertext). */
@@ -81,6 +84,7 @@ const STAGE_KEY_PROVIDER_USERS = new Set([
   STAGE_KEY_PROVIDER,
   JOIN_LINK_VAULT,
   AI_KEY_VAULT,
+  NOTABILITY_VAULT,
 ]);
 
 /** secrets.ts hands out decrypted secrets: besides tests, only the sync engine imports it. */

@@ -285,6 +285,14 @@ export async function deleteFile(s3Key: string): Promise<void> {
   await stageObjectStore().delete(s3Key);
 }
 
+/** Deletes whiteboards' page pictures: keys under `boards/` only, anything else is refused. */
+export async function deleteBoardPictures(keys: readonly string[]): Promise<void> {
+  if (keys.some((key) => !key.startsWith('boards/') || key.includes('..'))) {
+    throw new Error('Not a whiteboard picture');
+  }
+  if (keys.length > 0) await stageObjectStore().deleteMany([...keys]);
+}
+
 /**
  * Fetches a file from the S3 assets bucket and returns its contents as a Buffer.
  */

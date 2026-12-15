@@ -400,3 +400,17 @@ Disabled calendar items (W5; the owner's "a disabled state in case a todo is can
 - Inactive time is free everywhere: never the clock's or agenda's Now or Next (the agenda lists an event on now or still to come under Later today, a task due today under Earlier or Later today by its time, faded; past events drop off like any past event; Overdue lists a disabled open task faded, never a cancelled one, as MCP `list_today` does), never painted time a drag or tap lands in (no area preset, no area chooser), never workload hours (a disabled task counts nothing either). On the calendar grid an inactive event still takes its lane beside others — FullCalendar has no "free" event, and a hollow chip reads as free.
 - The sheet's Disable is offered for anything a time view shows (an event, a block or area, an item with a start, a due date or a plan), never a travel leg, to editors and owners (the overlay's role rule). On a series opened on an occurrence, and on one occurrence row of a Google series, it asks "Only this one / Every occurrence"; opened without an occurrence it is "Disable every occurrence".
 - Task lists still list a disabled to-do, marked (fix round 1): MCP `list_today`'s due today and overdue and `list_deadlines` give it `inactive: disabled`, and the timesheet's "To schedule" panel shows it faded and struck through, named "Disabled" — it is still work to do or enable, and every list says it reads as free, consistently with `get_calendar`.
+
+## Whiteboards and the AI tutor (2026-12-15)
+
+- TodoList owns the notebook; Notability is a read-only source — its official MCP server can't create or change notes, and automating its web app would mean holding each member's session and mailbox.
+- Boards belong to one member, in one workspace: no role, owner or topic scope opens another member's board, and leaving the workspace deletes them.
+- A second Lambda, `todolist-<stage>-stream`, for the tutor only — the owner approved it with the plan; API Gateway buffers, and waiting for a whole answer is what made the earlier tutor slow. It supersedes "one Lambda" for this route alone.
+- Cognito no longer waits for the CloudFront distribution, only for the DKIM records — the distribution now depends on the stream function, which needs the pool.
+- The tutor runs on the member's own OpenRouter key, sealed with the stage's KMS key like every credential and opened for one turn. The only thing any route, tool or log says about it is the name its owner gave it.
+- One drawing format (`types/whiteboards.ts`) for the board, the tutor and the MCP tools; `path` data is parsed, never put in the page as markup.
+- A PDF is read once, in the browser: page pictures go to S3, text is stored by page and exercise. A question that names exercises gets exactly those; others use MongoDB's text search. No vectors until that proves too weak.
+- The browser tells the tutor which bands of the page are empty (`room`) — the printed page isn't in the stored shapes, and the first version wrote over it.
+- Live changes are asked for (`/changes?since=`), not pushed: every second while something is drawing, slower when idle, never in a hidden tab. No WebSocket service to run.
+- `export_whiteboard` and a page picture in `get_whiteboard` were left out — the server has no renderer; "Save as PDF" is the browser's print.
+- Notability doesn't publish its tools' names, so `classes/notability/notes.ts` picks a tool by its name and arguments, and never one that changes something. When none fits, the log has the tools' names.
