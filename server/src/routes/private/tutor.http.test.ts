@@ -120,7 +120,14 @@ describe('the tutor', () => {
     for (const text of [saved.text, (await keyCall('GET')).text]) {
       assert.ok(!text.includes('sk-or'), text);
       const data = (JSON.parse(text) as { data: AiKeyStatus }).data;
-      assert.deepEqual(Object.keys(data).sort(), ['connected', 'lastUsedAt', 'model', 'name']);
+      assert.deepEqual(Object.keys(data).sort(), [
+        'connected',
+        'effort',
+        'lastUsedAt',
+        'model',
+        'name',
+        'spent',
+      ]);
       assert.equal(data.name, 'Mine');
     }
     const { AiKeyMongoModel } = await import('../../models/mongoose/AiKey.js');

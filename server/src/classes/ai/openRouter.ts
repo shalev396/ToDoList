@@ -45,6 +45,49 @@ async function request(
   return response;
 }
 
+export interface ListedModel {
+  id: string;
+  name: string;
+  reasoning: boolean;
+}
+
+let catalog: { at: number; models: ListedModel[] } | null = null;
+const CATALOG_MS = 60 * 60 * 1000;
+
+/** OpenRouter's public model list, kept for an hour. Empty when it cannot be read. */
+export async function listModels(): Promise<ListedModel[]> {
+  if (catalog !== null && Date.now() - catalog.at < CATALOG_MS) return catalog.models;
+  const send = fetchForTests ?? fetch;
+  try {
+    const response = await send(`${BASE}/models`, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return catalog?.models ?? [];
+    }
+    const body = (await response.json()) as {
+      data?: { id?: unknown; name?: unknown; supported_parameters?: unknown }[];
+    };
+    const models = (body.data ?? []).flatMap((row): ListedModel[] => {
+      if (typeof row.id !== 'string' || row.id.length > 160) return [];
+      const parameters = Array.isArray(row.supported_parameters) ? row.supported_parameters : [];
+      return [
+        {
+          id: row.id,
+          name: typeof row.name === 'string' && row.name !== '' ? row.name : row.id,
+          reasoning: parameters.includes('reasoning') || parameters.includes('include_reasoning'),
+        },
+      ];
+    });
+    catalog = { at: Date.now(), models };
+    return models;
+  } catch {
+    return catalog?.models ?? [];
+  }
+}
+
 /** Throws unless OpenRouter knows the key. */
 export async function checkKey(key: string): Promise<void> {
   const response = await request('/key', key, { signal: AbortSignal.timeout(10_000) });
@@ -63,18 +106,33 @@ export interface ChatDelta {
   text: string;
   /** With the last chunk. */
   cost?: number;
+  promptTokens?: number;
+  completionTokens?: number;
 }
 
 interface Chunk {
   error?: { code?: unknown };
   choices?: { delta?: { content?: unknown } }[];
-  usage?: { cost?: unknown };
+  usage?: {
+    cost?: unknown;
+    prompt_tokens?: unknown;
+    completion_tokens?: unknown;
+  };
 }
+
+const countOf = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
 /** A completion as it is written. Aborting `signal` ends the request at OpenRouter too. */
 export async function* streamChat(
   key: string,
-  input: { model: string; messages: ChatMessage[]; maxTokens: number },
+  input: {
+    model: string;
+    messages: ChatMessage[];
+    maxTokens: number;
+    /** `off` asks for no reasoning, so the first stroke is not waiting on it. */
+    effort: 'off' | 'low' | 'medium' | 'high';
+  },
   signal: AbortSignal,
 ): AsyncGenerator<ChatDelta> {
   const ask = (format: object): Promise<Response> =>
@@ -86,8 +144,8 @@ export async function* streamChat(
         messages: input.messages,
         max_tokens: input.maxTokens,
         stream: true,
-        // Little thinking: the first stroke should come within seconds.
-        reasoning: { effort: 'low', exclude: true },
+        // Off is the absence of the setting. The rest is how hard the model thinks.
+        ...(input.effort === 'off' ? {} : { reasoning: { effort: input.effort, exclude: true } }),
         usage: { include: true },
         ...format,
       }),
@@ -119,9 +177,13 @@ export async function* streamChat(
       }
       const content = chunk.choices?.[0]?.delta?.content;
       const cost = chunk.usage?.cost;
+      const promptTokens = countOf(chunk.usage?.prompt_tokens);
+      const completionTokens = countOf(chunk.usage?.completion_tokens);
       yield {
         text: typeof content === 'string' ? content : '',
         ...(typeof cost === 'number' ? { cost } : {}),
+        ...(promptTokens === undefined ? {} : { promptTokens }),
+        ...(completionTokens === undefined ? {} : { completionTokens }),
       };
     }
   }

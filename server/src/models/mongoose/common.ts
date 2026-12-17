@@ -164,9 +164,9 @@ export interface StoredSource {
 /** The collection calls upsertBySource() makes, bound to one model by the repository. */
 export interface SourceUpsertStore<S extends StoredSource = StoredSource> {
   /** Stored documents matching the filter, with `_id`, `source` and `deletedAt` (at least). */
-  findStored(filter: mongoose.FilterQuery<StoredSource>): Promise<S[]>;
+  findStored(filter: mongoose.QueryFilter<StoredSource>): Promise<S[]>;
   /** Stored documents matching the filter, every field: what a write is compared against. */
-  findWritten(filter: mongoose.FilterQuery<StoredSource>): Promise<Record<string, unknown>[]>;
+  findWritten(filter: mongoose.QueryFilter<StoredSource>): Promise<Record<string, unknown>[]>;
   bulkWrite(writes: mongoose.AnyBulkWriteOperation[]): Promise<{ upsertedCount: number }>;
 }
 
@@ -264,7 +264,7 @@ function sourceKey(integrationId: string | null | undefined, source: SourceRef):
 function storedSourcesFilter(
   workspaceId: string,
   records: readonly SourceRecord[],
-): mongoose.FilterQuery<StoredSource> {
+): mongoose.QueryFilter<StoredSource> {
   const groups = new Map<
     string,
     { integrationId: string; provider: Provider; accountId: string; ids: string[] }

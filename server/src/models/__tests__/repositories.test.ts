@@ -1206,17 +1206,23 @@ describe('ItemRepository', () => {
     assert.equal(untouched?.title, 'T2');
   });
 
-  it('a source with accountId null is invalid; an empty accountId is fine', () => {
-    const validate = (accountId: unknown): string | undefined =>
-      new ItemMongoModel({
-        workspaceId: 'w',
-        kind: 'todo',
-        topicId: 'work',
-        title: 't',
-        source: { provider: 'local', accountId, externalId: 'e', url: '/u' },
-      }).validateSync()?.message;
-    assert.match(validate(null) ?? '', /accountId/);
-    assert.equal(validate(''), undefined);
+  it('a source with accountId null is invalid; an empty accountId is fine', async () => {
+    const validate = async (accountId: unknown): Promise<string | undefined> => {
+      try {
+        await new ItemMongoModel({
+          workspaceId: 'w',
+          kind: 'todo',
+          topicId: 'work',
+          title: 't',
+          source: { provider: 'local', accountId, externalId: 'e', url: '/u' },
+        }).validate();
+        return undefined;
+      } catch (error) {
+        return error instanceof Error ? error.message : undefined;
+      }
+    };
+    assert.match((await validate(null)) ?? '', /accountId/);
+    assert.equal(await validate(''), undefined);
   });
 });
 

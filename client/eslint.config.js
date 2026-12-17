@@ -12,7 +12,8 @@ export default defineConfig([
       reportUnusedDisableDirectives: 'error',
     },
   },
-  globalIgnores(['dist', 'node_modules', '.venv', 'eslint.config.js']),
+  // vite.proxy.config.ts is a git-excluded local proxy, outside the typecheck project.
+  globalIgnores(['dist', 'node_modules', '.venv', 'eslint.config.js', 'vite.proxy.config.ts']),
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,

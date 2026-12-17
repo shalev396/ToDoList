@@ -85,7 +85,7 @@ export const SyncStateRepository: ISyncStateRepository = {
     const doc = await SyncStateMongoModel.findOneAndUpdate(
       { workspaceId, integrationId, resource },
       { $set: setFields(patch, PATCH_KEYS), $setOnInsert: { _id: randomUUID() } },
-      { upsert: true, new: true, runValidators: true },
+      { upsert: true, returnDocument: 'after', runValidators: true },
     ).lean<SyncStateFields>();
     return toSyncStateData(doc);
   },
@@ -135,7 +135,7 @@ export const SyncStateRepository: ISyncStateRepository = {
         $inc: { consecutiveErrors: 1 },
         $push: { countedRunIds: { $each: [runId], $slice: -COUNTED_RUNS_KEPT } },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<SyncStateFields>();
     return doc === null ? null : doc.consecutiveErrors;
   },

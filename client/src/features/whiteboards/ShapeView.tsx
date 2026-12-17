@@ -49,6 +49,10 @@ export const FormulaView = memo(function FormulaView({ shape }: { shape: Formula
   return (
     <div
       dir="ltr"
+      data-formula=""
+      data-formula-id={shape.id}
+      data-x={shape.x}
+      data-y={shape.y}
       className="pointer-events-none absolute whitespace-nowrap [&_.katex-display]:m-0"
       style={{ left: shape.x, top: shape.y, fontSize: shape.size, color: INK[shape.color] }}
       dangerouslySetInnerHTML={{ __html: html }}
@@ -62,10 +66,13 @@ const marker = (prefix: string, colour: BoardColour): string => `url(#${prefix}-
 export const ShapeView = memo(function ShapeView({
   shape,
   arrows,
+  hand = false,
 }: {
   shape: Exclude<Shape, Formula>;
   /** The prefix of this page's ArrowHeads. */
   arrows: string;
+  /** The tutor's writing, in a face we ship. The student's own text stays the page face. */
+  hand?: boolean;
 }) {
   const colour = INK[shape.color];
   const outline = {
@@ -101,7 +108,7 @@ export const ShapeView = memo(function ShapeView({
           textAnchor={anchor}
           fontSize={shape.size}
           fill={colour}
-          fontFamily="inherit"
+          fontFamily={hand ? 'Caveat, "IBM Plex Sans Hebrew", cursive' : 'inherit'}
           textDecoration={shape.underline === true ? 'underline' : undefined}
         >
           {shape.text.split('\n').map((line, i) => (

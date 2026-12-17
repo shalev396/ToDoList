@@ -27,7 +27,23 @@ import { AuditLog } from '../AuditLog.js';
 import { Actor, type ActorOrigin } from '../base/Actor.js';
 import { AuditTarget } from '../base/AuditTarget.js';
 import { Caller } from '../base/Caller.js';
-import { notesIn, readTool, searchTool, textIn, transcriptTool } from './notes.js';
+import {
+  argumentsFor,
+  attachmentsTool,
+  fetchAttachmentTool,
+  attachmentIds,
+  filesIn,
+  listTool,
+  matching,
+  notesIn,
+  pageCursor,
+  readTool,
+  searchTool,
+  textIn,
+  transcriptTool,
+  type NoteFile,
+  type ToolUse,
+} from './notes.js';
 import {
   authorizeUrl,
   exchangeCode,
@@ -36,6 +52,7 @@ import {
   refreshTokens,
   registerClient,
   type NotabilityTokens,
+  type ToolResult,
 } from './notabilityApi.js';
 
 const PROVIDER = 'notability';
@@ -86,6 +103,45 @@ const backTo = (lng: string, result: 'connected' | 'failed'): string =>
 
 const reconnect = (): AppError =>
   new AppError(409, 'Connect Notability first', { code: 'notability_not_connected' });
+
+function notesFrom(found: Pick<ToolResult, 'data' | 'text'>): NotabilityNote[] {
+  const structured = notesIn(found.data);
+  return structured.length > 0 ? structured : notesIn(found.text);
+}
+
+/** One tool's pages, in order, without repeating a note. A later page that fails keeps the earlier ones. */
+async function gather(
+  session: NotabilitySession,
+  tool: ToolUse,
+  value: string,
+): Promise<NotabilityNote[]> {
+  const notes: NotabilityNote[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  for (let page = 0; page < 4; page += 1) {
+    const args = argumentsFor(tool, value);
+    if (cursor !== null) {
+      if (tool.cursor === '') break;
+      args[tool.cursor] = cursor;
+    }
+    let found: ToolResult;
+    try {
+      found = await session.call(tool.name, args);
+    } catch (error) {
+      if (page === 0) throw error;
+      break;
+    }
+    for (const note of notesFrom(found)) {
+      if (seen.has(note.id)) continue;
+      seen.add(note.id);
+      notes.push(note);
+    }
+    const next = pageCursor(found.data);
+    if (next === null || next === cursor) break;
+    cursor = next;
+  }
+  return notes;
+}
 
 /** Notability's failure as ours: never its text. */
 function failure(error: unknown): AppError {
@@ -198,33 +254,70 @@ export const NotabilityLink = {
   async search(caller: Caller, query: string): Promise<NotabilityNote[]> {
     return NotabilityLink.use(caller, async (session) => {
       const tools = await session.tools();
-      const tool = searchTool(tools);
-      if (tool === null) throw unknownTools(tools);
-      const found = await session.call(tool.name, { [tool.argument]: query });
-      return notesIn(found.data).slice(0, 30);
+      const listed = listTool(tools);
+      const looked = query === '' ? null : searchTool(tools);
+      if (looked === null && listed === null) throw unknownTools(tools);
+      // Search matches a whole title or a folder. A partial name still has to find the note, so an
+      // empty search answer is followed by the library, filtered here.
+      let found: NotabilityNote[] = [];
+      if (looked !== null) {
+        try {
+          found = await gather(session, looked, query);
+        } catch (error) {
+          if (listed === null || (error instanceof NotabilityError && error.status === 401)) {
+            throw error;
+          }
+        }
+      }
+      if (found.length > 0 || listed === null) return found.slice(0, 30);
+      return matching(await gather(session, listed, ''), query).slice(0, 30);
     });
   },
 
-  /** A note's text, and its lecture's transcript when it has one. */
-  async read(caller: Caller, noteId: string): Promise<string> {
+  /**
+   * A note's text and transcript, and the pictures or PDFs attached to it. `read_note` drops
+   * figures, so the original files are what an exercise looks like.
+   */
+  async read(caller: Caller, noteId: string): Promise<{ text: string; files: NoteFile[] }> {
     return NotabilityLink.use(caller, async (session) => {
       const tools = await session.tools();
       const tool = readTool(tools);
       if (tool === null) throw unknownTools(tools);
-      const parts = [textIn(await session.call(tool.name, { [tool.argument]: noteId }))];
+      const read = await session.call(tool.name, argumentsFor(tool, noteId));
+      const parts = [textIn(read)];
       const spoken = transcriptTool(tools);
       if (spoken !== null) {
         try {
-          parts.push(textIn(await session.call(spoken.name, { [spoken.argument]: noteId })));
+          parts.push(textIn(await session.call(spoken.name, argumentsFor(spoken, noteId))));
         } catch (error) {
           // Most notes have no recording: the note itself is still worth having.
           if (!(error instanceof NotabilityError) || error.status === 401) throw error;
         }
       }
-      return parts
-        .filter((part) => part !== '')
-        .join('\n\n')
-        .slice(0, TEXT_MAX);
+      const files = [...read.files, ...filesIn(read.data)];
+      const listed = attachmentsTool(tools);
+      const fetch = fetchAttachmentTool(tools);
+      if (listed !== null) {
+        try {
+          const page = await session.call(listed.name, argumentsFor(listed, noteId));
+          files.push(...page.files, ...filesIn(page.data));
+          if (fetch !== null) {
+            for (const id of attachmentIds(page.data).slice(0, 8)) {
+              const got = await session.call(fetch.name, argumentsFor(fetch, id));
+              files.push(...got.files, ...filesIn(got.data));
+            }
+          }
+        } catch (error) {
+          if (!(error instanceof NotabilityError) || error.status === 401) throw error;
+        }
+      }
+      return {
+        text: parts
+          .filter((part) => part !== '')
+          .join('\n\n')
+          .slice(0, TEXT_MAX),
+        files: files.slice(0, 8),
+      };
     });
   },
 

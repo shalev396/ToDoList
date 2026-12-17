@@ -109,7 +109,7 @@ export const TopicRepository: ITopicRepository = {
     const doc = await TopicMongoModel.findOneAndUpdate(
       { _id: id, workspaceId },
       { $set: setFields(patch, PATCH_KEYS) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<TopicFields>();
     return doc ? toTopicData(doc) : null;
   },

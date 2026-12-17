@@ -72,6 +72,8 @@ interface PageProps {
   onSelect: (pageId: string, ids: readonly string[]) => void;
   onUse: (pageId: string) => void;
   onPictureError: () => void;
+  /** The pen is near the bottom of this page: the notebook should grow. */
+  onNearEnd?: (() => void) | undefined;
 }
 
 /** The shapes of a page: lines and text as SVG, formulas as HTML on top. */
@@ -89,9 +91,10 @@ export const PageShapes = memo(function PageShapes({
   const arrows = `arrow${useId().replace(/[^A-Za-z0-9]/g, '')}`;
   const shown = objects
     .filter(({ id }) => hidden?.has(id) !== true)
-    .map(({ id, shape }) =>
-      moving?.ids.has(id) === true ? movedShape(shape, moving.dx, moving.dy) : shape,
-    );
+    .map(({ id, author, shape }) => ({
+      author,
+      shape: moving?.ids.has(id) === true ? movedShape(shape, moving.dx, moving.dy) : shape,
+    }));
   return (
     <>
       <svg
@@ -104,11 +107,13 @@ export const PageShapes = memo(function PageShapes({
         aria-hidden="true"
       >
         <ArrowHeads prefix={arrows} />
-        {shown.map((shape) =>
-          shape.op === 'math' ? null : <ShapeView key={shape.id} shape={shape} arrows={arrows} />,
+        {shown.map(({ author, shape }) =>
+          shape.op === 'math' ? null : (
+            <ShapeView key={shape.id} shape={shape} arrows={arrows} hand={author === 'ai'} />
+          ),
         )}
       </svg>
-      {shown.map((shape) =>
+      {shown.map(({ shape }) =>
         shape.op === 'math' ? <FormulaView key={shape.id} shape={shape} /> : null,
       )}
     </>
@@ -242,6 +247,7 @@ export const BoardPage = memo(function BoardPage({
   onSelect,
   onUse,
   onPictureError,
+  onNearEnd,
 }: PageProps) {
   const { t } = useTranslation();
   const objects = useSyncExternalStore(store.subscribe, () => store.on(page.id));
@@ -463,6 +469,9 @@ export const BoardPage = memo(function BoardPage({
     const events = coalesced.length === 0 ? [nativeEvent] : coalesced;
     for (const each of events) {
       const point = at(each);
+      if (point.y > page.height - 180) {
+        onNearEnd?.();
+      }
       if (now.kind === 'stroke') {
         const { points } = now;
         const [x = 0, y = 0] = points.slice(-3);

@@ -13,7 +13,7 @@ const LONE_BACKSLASH = /(?<!\\)\\(?=[a-zA-Z]{2,}|[,;:! {}])/g;
 const doubled = (text: string): string => text.replace(LONE_BACKSLASH, '\\\\');
 
 /** The list the objects come in when the model is held to JSON: opened, not taken as one. */
-const LIST = /^\{\s*"ops"\s*:\s*\[$/;
+const LIST = /^\{\s*"(?:ops|steps)"\s*:\s*\[$/;
 
 function parsed(text: string): unknown {
   const source = /"op"\s*:\s*"math"/.test(text)

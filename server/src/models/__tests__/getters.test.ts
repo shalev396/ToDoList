@@ -31,6 +31,7 @@ const MONGO_ONLY_GETTERS = [
   'getTravelProfileRepository',
   'getWhiteboardRepository',
   'getAiKeyRepository',
+  'getTutorUsageRepository',
   'getNotabilityLinkRepository',
 ] as const;
 

@@ -1,5 +1,7 @@
 /** TodoList client entry point. */
 import '@fontsource-variable/ibm-plex-sans';
+import '@fontsource/caveat/400.css';
+import '@fontsource/caveat/700.css';
 import '@fontsource/ibm-plex-sans-hebrew/400.css';
 import '@fontsource/ibm-plex-sans-hebrew/500.css';
 import '@fontsource/ibm-plex-sans-hebrew/600.css';

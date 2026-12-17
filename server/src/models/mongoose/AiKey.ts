@@ -30,6 +30,7 @@ const aiKeySchema = new mongoose.Schema<AiKeyFields>(
     ownerUserId: text,
     name: text,
     model: text,
+    effort: { type: String, default: 'low' },
     lastUsedAt: { type: Date, default: null },
     // Never read unless asked for by name (findSealedKey).
     enc: { type: envelopeSchema, select: false },
@@ -47,6 +48,7 @@ function toData(doc: AiKeyFields): AiKeyData {
     ownerUserId: doc.ownerUserId,
     name: doc.name,
     model: doc.model,
+    effort: doc.effort,
     lastUsedAt: doc.lastUsedAt ?? null,
   };
 }
@@ -64,20 +66,20 @@ export const AiKeyRepository: IAiKeyRepository = {
     return doc?.enc === undefined ? null : { ...toData(doc), enc: doc.enc };
   },
 
-  async save(workspaceId, { id, ownerUserId, name, model, enc }) {
+  async save(workspaceId, { id, ownerUserId, name, model, effort, enc }) {
     // The ciphertext is bound to the id, so the caller sealed it for this very document.
     await AiKeyMongoModel.updateOne(
       { _id: id, workspaceId, ownerUserId },
-      { $set: { name, model, enc, lastUsedAt: null } },
+      { $set: { name, model, effort, enc, lastUsedAt: null } },
       { upsert: true },
     );
   },
 
-  async setModel(workspaceId, ownerUserId, model) {
-    const result = await AiKeyMongoModel.updateOne(
-      { workspaceId, ownerUserId },
-      { $set: { model } },
-    );
+  async setChoice(workspaceId, ownerUserId, choice) {
+    const $set: { model?: string; effort?: string } = {};
+    if (choice.model !== undefined) $set.model = choice.model;
+    if (choice.effort !== undefined) $set.effort = choice.effort;
+    const result = await AiKeyMongoModel.updateOne({ workspaceId, ownerUserId }, { $set });
     return result.matchedCount > 0;
   },
 
