@@ -26,9 +26,10 @@ import {
   shapeBox,
   type Box,
   type DrawShape,
+  type Shape,
 } from '../../types/whiteboards.js';
 import type { Caller } from '../base/Caller.js';
-import { BAND_HEIGHT, bandTopFor, settle, translate } from '../whiteboard/pack.js';
+import { BAND_HEIGHT, bandTopFor, footprint, placeGroup } from '../whiteboard/pack.js';
 import { placedOn, roomOn } from '../whiteboard/layout.js';
 import type { Whiteboard } from '../whiteboard/Whiteboard.js';
 import { AiKey } from './AiKey.js';
@@ -120,7 +121,12 @@ async function relevant(
   return found.length > 0 ? found : board.findRelevant(about, pageId);
 }
 
-async function messagesFor(board: Whiteboard, input: TutorTurnInput): Promise<ChatMessage[]> {
+async function messagesFor(
+  board: Whiteboard,
+  input: TutorTurnInput,
+  /** The picture is a document or a full page; the board state is the empty page to draw on. */
+  separate: boolean,
+): Promise<ChatMessage[]> {
   const [pages, objects, parts] = await Promise.all([
     board.pages(),
     board.objects(),
@@ -131,7 +137,7 @@ async function messagesFor(board: Whiteboard, input: TutorTurnInput): Promise<Ch
   const placed = placedOn(objects, input.pageId);
   const measured = new Map((input.boxes ?? []).map((box) => [box.id, box]));
   const occupied = placed.map(({ id, box }) => (id === null ? box : (measured.get(id) ?? box)));
-  const bandTop = bandTopFor(occupied, height);
+  const bandTop = bandTopFor(occupied, height) ?? 0;
   const below = occupied.reduce((y, box) => Math.max(y, box.y + box.h), bandTop);
   const state = JSON.stringify({
     page: { width: PAGE_WIDTH, height },
@@ -157,7 +163,11 @@ async function messagesFor(board: Whiteboard, input: TutorTurnInput): Promise<Ch
   const ask: ContentPart[] = [
     {
       type: 'text',
-      text: `<board>${state}</board>\n\n${TASKS[input.action]}\n${STYLES[input.style]}${said}`,
+      text: `<board>${state}</board>\n\n${TASKS[input.action]}\n${STYLES[input.style]}${said}${
+        separate
+          ? '\n\nThe picture is the page the student is looking at. It is a document or it is full, so draw on the empty page in <board>, from y = 40. Do not draw on the picture, and do not reuse its coordinates.'
+          : ''
+      }`,
     },
   ];
   if (input.picture !== undefined) {
@@ -241,73 +251,74 @@ export async function runTutorTurn(
 
   const pages = await board.pages();
   const objects = await board.objects();
-  let pageId = input.pageId;
+  let asked = input;
+  let separate = false;
+  // A photo or a PDF, or a page with nothing under the last line, is not where the next idea goes.
+  if (input.action !== 'chat' && board.block === null) {
+    const current = pages.find((page) => page.id === input.pageId);
+    if (current !== undefined) {
+      const bottom = objects.reduce((y, object) => {
+        if (object.pageId !== current.id || object.shape === null) return y;
+        const box = shapeBox(object.shape);
+        return Math.max(y, box.y + box.h);
+      }, 0);
+      if (current.backgroundKey !== null || bottom + 200 > current.height) {
+        try {
+          const opened = await board.addBlankPage(current.id);
+          asked = {
+            action: input.action,
+            prompt: input.prompt,
+            pageId: opened,
+            style: input.style,
+            about: input.about,
+            history: input.history,
+            ...(input.picture === undefined ? {} : { picture: input.picture }),
+          };
+          separate = true;
+          emit({ type: 'page', pageId: opened, after: current.id });
+        } catch {
+          asked = input;
+        }
+      }
+    }
+  }
+  let pageId = asked.pageId;
   let height = pages.find(({ id }) => id === pageId)?.height ?? PAGE_HEIGHT;
-  const measured = new Map((input.boxes ?? []).map((box) => [box.id, box]));
-  let occupied: Box[] = objects.flatMap(({ pageId: id, shape }) =>
-    id === pageId && shape !== null ? [measured.get(id) ?? shapeBox(shape)] : [],
+  const measured = new Map((asked.boxes ?? []).map((box) => [box.id, box]));
+  const taken = (shape: Shape): Box => {
+    const seen = measured.get(shape.id);
+    if (seen !== undefined) return seen;
+    return shape.op === 'stroke' ? shapeBox(shape) : footprint(shape);
+  };
+  let occupied: Box[] = objects.flatMap((object) =>
+    object.pageId === pageId && object.shape !== null ? [taken(object.shape)] : [],
   );
-  let bandTop = bandTopFor(occupied, height);
 
-  const nextPage = async (): Promise<boolean> => {
+  const nextPage = async (after: string): Promise<boolean> => {
     try {
-      pageId = await board.addBlankPage();
+      pageId = await board.addBlankPage(after);
     } catch {
       return false;
     }
     height = PAGE_HEIGHT;
     occupied = [];
-    bandTop = 0;
-    emit({ type: 'page', pageId });
+    emit({ type: 'page', pageId, after });
     return true;
   };
 
-  /** Puts the shapes in the current band, or on the next page when the band is full. */
+  /** Puts the shapes under what is already there, or on the next page when this one is full. */
   const drawShapes = async (shapes: DrawShape[]): Promise<void> => {
     if (shapes.length === 0 || abort.signal.aborted) return;
-    const boxes = shapes.map((shape) => shapeBox(shape));
-    const top = Math.min(...boxes.map((box) => box.y));
-    const bottom = Math.max(...boxes.map((box) => box.y + box.h));
-    const aimed = Math.max(bandTop, Math.floor(top / BAND_HEIGHT) * BAND_HEIGHT);
-    const covered = boxes.some((box) =>
-      occupied.some(
-        (other) =>
-          box.x < other.x + other.w &&
-          box.x + box.w > other.x &&
-          box.y < other.y + other.h &&
-          box.y + box.h > other.y,
-      ),
-    );
-    let group = shapes;
-    // A computed figure stays one piece. A single shape is placed where the model put it.
-    if (shapes.length > 1 && (covered || bottom > aimed + BAND_HEIGHT - MARGIN)) {
-      const room = height - MARGIN - (aimed + BAND_HEIGHT);
-      if (room < bottom - top) {
-        if (!(await nextPage())) return;
-        group = shapes.map((shape) => translate(shape, 0, MARGIN - top));
-      } else {
-        bandTop = aimed + BAND_HEIGHT;
-        group = shapes.map((shape) => translate(shape, 0, bandTop + MARGIN - top));
-      }
-    }
-    for (const shape of group) {
-      let next = shape;
-      if (shape.op === 'write' || shape.op === 'math') {
-        // The band the model aimed at, so a note lower on the page is not pulled back up.
-        const aimed = Math.max(0, Math.floor(shapeBox(shape).y / BAND_HEIGHT) * BAND_HEIGHT);
-        const settled = settle(shape, occupied, aimed);
-        if (settled.overflow) {
-          if (!(await nextPage())) return;
-          next = settle(shape, [], 0).shape;
-        } else {
-          next = settled.shape;
-        }
-      }
-      const id = next.id.slice(0, 50);
-      const drawn = board.allowed(pageId, { ...next, id: `${turn}${id}` });
+    const placed = placeGroup(shapes, occupied, height);
+    // A marked area stays on its page: moving the step to a new page would throw it away.
+    const list = placed.freshPage && board.block !== null ? shapes : placed.shapes;
+    if (placed.freshPage && board.block === null && !(await nextPage(pageId))) return;
+    for (const shape of list) {
+      const id = shape.id.slice(0, 50);
+      const drawn = board.allowed(pageId, { ...shape, id: `${turn}${id}` });
       if (drawn === null) continue;
       drawnNow.add(id);
-      occupied.push(shapeBox(drawn));
+      occupied.push(footprint(drawn));
       emit({ type: 'shape', pageId, shape: drawn });
       store({ upsert: [{ pageId, shape: drawn }] });
       told.firstMs ??= Date.now() - started.getTime();
@@ -374,7 +385,7 @@ export async function runTutorTurn(
   let model: TutorModel = 'google/gemini-3.8-flash';
   let effort: ReasoningEffort = 'low';
   try {
-    const messages = await messagesFor(board, input);
+    const messages = await messagesFor(board, asked, separate);
     const ran = await AiKey.use(caller, async (key, choice) => {
       model = choice.model;
       effort = REASONING_EFFORTS.find((known) => known === choice.effort) ?? 'low';

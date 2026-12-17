@@ -82,8 +82,18 @@ export interface ImportedPage {
   text: string;
 }
 
-export const importDocument = (wid: string, id: string, title: string, pages: ImportedPage[]) =>
-  post<unknown>(boardPath(wid, id, 'import'), { title, pages });
+export const importDocument = (
+  wid: string,
+  id: string,
+  title: string,
+  pages: ImportedPage[],
+  after?: string,
+) =>
+  post<unknown>(boardPath(wid, id, 'import'), {
+    title,
+    pages,
+    ...(after === undefined ? {} : { after }),
+  });
 
 export const stopTutor = (wid: string, id: string) =>
   post<unknown>(boardPath(wid, id, 'stop'), {}, { suppressErrorToast: true });

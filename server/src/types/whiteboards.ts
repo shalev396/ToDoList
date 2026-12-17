@@ -219,6 +219,28 @@ function pathBox(d: string): Box {
   return boxOf(xs, ys);
 }
 
+/** Writing wraps here, the same edge the page paints. A one-line guess is how notes covered the next graph. */
+const WRITE_EDGE = 40;
+const WRITE_MIN = 80;
+const LINE_HEIGHT = 1.35;
+
+/** How many rows a line takes once it wraps, and how wide the widest row is. */
+function writeBox(shape: Extract<Shape, { op: 'write' }>): Box {
+  // Hebrew is wider than the Latin average.
+  const letter = /[\u0590-\u08ff]/.test(shape.text) ? 0.65 : 0.55;
+  const char = shape.size * letter;
+  const room = Math.max(WRITE_MIN, PAGE_WIDTH - shape.x - WRITE_EDGE);
+  let rows = 0;
+  let wide = char;
+  for (const line of shape.text.split('\n')) {
+    const width = Math.max(char, line.length * char);
+    rows += Math.max(1, Math.ceil(width / room));
+    wide = Math.max(wide, Math.min(room, width));
+  }
+  const x = shape.anchor === 'middle' ? shape.x - wide / 2 : shape.x;
+  return boxOf([x, x + wide], [shape.y, shape.y + rows * shape.size * LINE_HEIGHT]);
+}
+
 /** About where a shape is: text by an average letter width, a path by where it goes. */
 export function shapeBox(shape: Shape): Box {
   switch (shape.op) {
@@ -227,12 +249,8 @@ export function shapeBox(shape: Shape): Box {
         shape.points.filter((_, i) => i % 3 === 0),
         shape.points.filter((_, i) => i % 3 === 1),
       );
-    case 'write': {
-      const lines = shape.text.split('\n');
-      const w = Math.max(...lines.map((line) => line.length)) * shape.size * 0.5;
-      const x = shape.anchor === 'middle' ? shape.x - w / 2 : shape.x;
-      return boxOf([x, x + w], [shape.y, shape.y + lines.length * shape.size * 1.3]);
-    }
+    case 'write':
+      return writeBox(shape);
     case 'math':
       return boxOf(
         [shape.x, shape.x + Math.min(shape.tex.length, 60) * shape.size * 0.4],

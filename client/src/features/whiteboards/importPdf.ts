@@ -65,7 +65,12 @@ const titleOf = (file: File, otherwise: string): string => {
 };
 
 /** A photo of an exercise, as a page as wide as the others. */
-async function importPicture(workspaceId: string, boardId: string, file: File): Promise<void> {
+async function importPicture(
+  workspaceId: string,
+  boardId: string,
+  file: File,
+  afterPageId?: string,
+): Promise<void> {
   const picture = await createImageBitmap(file).catch(() => {
     throw new ImportError('notPdf');
   });
@@ -85,9 +90,13 @@ async function importPicture(workspaceId: string, boardId: string, file: File): 
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(picture, 0, 0, PAGE_WIDTH, (picture.height / picture.width) * PAGE_WIDTH);
   await send(upload, canvas);
-  await importDocument(workspaceId, boardId, titleOf(file, 'Photo'), [
-    { imageKey: upload.key, width: canvas.width, height: canvas.height, text: '' },
-  ]);
+  await importDocument(
+    workspaceId,
+    boardId,
+    titleOf(file, 'Photo'),
+    [{ imageKey: upload.key, width: canvas.width, height: canvas.height, text: '' }],
+    afterPageId,
+  );
 }
 
 /** A PDF or a picture. */
@@ -96,13 +105,14 @@ export async function importFile(
   boardId: string,
   file: File,
   onProgress: (done: number, of: number) => void,
+  afterPageId?: string,
 ): Promise<void> {
   if (!file.type.startsWith('image/')) {
-    await importPdf(workspaceId, boardId, file, onProgress);
+    await importPdf(workspaceId, boardId, file, onProgress, afterPageId);
     return;
   }
   onProgress(0, 1);
-  await importPicture(workspaceId, boardId, file);
+  await importPicture(workspaceId, boardId, file, afterPageId);
   onProgress(1, 1);
 }
 
@@ -111,6 +121,7 @@ async function importPdf(
   boardId: string,
   file: File,
   onProgress: (done: number, of: number) => void,
+  afterPageId?: string,
 ): Promise<void> {
   const pdfjs = await import('pdfjs-dist');
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
@@ -151,7 +162,7 @@ async function importPdf(
       page.cleanup();
       onProgress(index + 1, pdf.numPages);
     }
-    await importDocument(workspaceId, boardId, titleOf(file, 'PDF'), pages);
+    await importDocument(workspaceId, boardId, titleOf(file, 'PDF'), pages, afterPageId);
   } finally {
     await task.destroy();
   }

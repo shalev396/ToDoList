@@ -95,6 +95,8 @@ export interface IWhiteboardRepository {
 
   pages(scope: BoardScope, boardId: string): Promise<WhiteboardPageData[]>;
   addPages(scope: BoardScope, boardId: string, pages: readonly NewPage[]): Promise<number>;
+  /** Puts `page` at its `order`, moving every later page down by one. */
+  insertPage(scope: BoardScope, boardId: string, page: NewPage): Promise<number>;
   deletePage(scope: BoardScope, boardId: string, pageId: string): Promise<boolean>;
 
   objects(scope: BoardScope, boardId: string): Promise<WhiteboardObjectData[]>;
