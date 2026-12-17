@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Check, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useNotability, useNotabilityNotes } from '@/api/queries/whiteboards';
+import { useCreateWhiteboard, useNotability, useNotabilityNotes } from '@/api/queries/whiteboards';
 import { attachNotabilityNote, removeDocument } from '@/api/services/whiteboardService';
 import { importFile } from '@/features/whiteboards/importPdf';
 import { FormError } from '@/components/auth/auth-ui';
@@ -19,7 +19,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLanguage } from '@/hooks/useLanguage';
-import { pathTo, ROUTES } from '@/router/routes';
+import { pathTo, ROUTES, whiteboardPath } from '@/router/routes';
 import type { NotabilityNote } from '@api-types/notability';
 import type { WhiteboardSourceView } from '@api-types/whiteboards';
 
@@ -32,12 +32,14 @@ function Found({
   workspaceId,
   query,
   onAdd,
+  onOpen,
   added,
   adding,
 }: {
   workspaceId: string;
   query: string;
   onAdd: (note: NotabilityNote) => void;
+  onOpen: (note: NotabilityNote) => void;
   added: readonly string[];
   adding: string | null;
 }) {
@@ -69,6 +71,18 @@ function Found({
           <Button
             variant="outline"
             size="sm"
+            disabled={adding !== null}
+            aria-label={t('whiteboards.notability.openNotebook', { title: note.title })}
+            onClick={() => {
+              onOpen(note);
+            }}
+          >
+            <BookOpen />
+            {t('whiteboards.notability.notebook')}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             disabled={adding !== null || added.includes(note.id)}
             aria-label={t('whiteboards.notability.addNote', { title: note.title })}
             onClick={() => {
@@ -86,6 +100,9 @@ function Found({
 
 function Search({ workspaceId, boardId, onChange }: BoardIds & { onChange: () => void }) {
   const { t } = useTranslation();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const create = useCreateWhiteboard(workspaceId);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState<string | null>(null);
@@ -105,6 +122,30 @@ function Search({ workspaceId, boardId, onChange }: BoardIds & { onChange: () =>
       }
       setAdded((before) => [...before, note.id]);
       onChange();
+    } catch (error) {
+      const said = isAxiosError<{ message?: string }>(error)
+        ? error.response?.data.message
+        : undefined;
+      toast.error(said ?? t('whiteboards.notability.failed'));
+    } finally {
+      setAdding(null);
+    }
+  };
+  const openNotebook = async (note: NotabilityNote) => {
+    setAdding(note.id);
+    try {
+      const board = await create.mutateAsync(note.title);
+      const addedNote = await attachNotabilityNote(workspaceId, board.id, note);
+      for (const file of addedNote.files ?? []) {
+        const bytes = Uint8Array.from(atob(file.base64), (char) => char.charCodeAt(0));
+        await importFile(
+          workspaceId,
+          board.id,
+          new File([bytes], file.name, { type: file.mime }),
+          () => undefined,
+        );
+      }
+      void navigate(pathTo(whiteboardPath(board.id), language));
     } catch (error) {
       const said = isAxiosError<{ message?: string }>(error)
         ? error.response?.data.message
@@ -142,6 +183,7 @@ function Search({ workspaceId, boardId, onChange }: BoardIds & { onChange: () =>
         added={added}
         adding={adding}
         onAdd={(note) => void add(note)}
+        onOpen={(note) => void openNotebook(note)}
       />
     </>
   );
