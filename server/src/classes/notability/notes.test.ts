@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { listTool, notesIn, pageCursor } from './notes.js';
+import { listTool, notesIn, pageCursor, searchTool } from './notes.js';
 
 describe('a Notability library', () => {
   it('lists the notes and not the workspace that contains them', () => {
@@ -37,6 +37,21 @@ describe('a Notability library', () => {
         { name: 'list_notes', inputSchema: { properties: { workspace_id: {}, offset: {} } } },
       ])?.cursor,
       'offset',
+    );
+  });
+
+  it('skips a search that requires a workspace id', () => {
+    assert.equal(
+      searchTool([
+        {
+          name: 'search',
+          inputSchema: {
+            properties: { query: {}, workspace: {} },
+            required: ['query', 'workspace'],
+          },
+        },
+      ]),
+      null,
     );
   });
 });
