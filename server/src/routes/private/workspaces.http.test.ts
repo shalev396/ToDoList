@@ -232,10 +232,9 @@ describe('the invite round trip', () => {
     ) as { invite: Data; inviteUrl: string };
     const rawToken = created.inviteUrl.split('/').pop() ?? '';
     const { InviteMongoModel } = await import('../../models/mongoose/Invite.js');
-    await InviteMongoModel.updateOne(
-      { _id: created.invite['id'] },
-      { $set: { expiresAt: new Date(Date.now() - 1000) } },
-    );
+    await InviteMongoModel.updateOne({ _id: created.invite['id'] } as never, {
+      $set: { expiresAt: new Date(Date.now() - 1000) },
+    });
     const accept = (token: string): Promise<{ status: number }> =>
       api.call('POST', `/api/private/invites/${token}/accept`, { token: late.token });
     // Expired invites are deleted by the Invites TTL index (DATA.md §6), whose monitor sweeps about
@@ -243,7 +242,9 @@ describe('the invite round trip', () => {
     // unknown token) once the sweep has removed it. Either may happen here.
     assert.ok([410, 404].includes((await accept(rawToken)).status));
     // After the sweep (done here by hand), it is always 404.
-    await InviteMongoModel.deleteOne({ _id: created.invite['id'] });
+    await InviteMongoModel.deleteOne({
+      _id: created.invite['id'],
+    } as never);
     assert.equal((await accept(rawToken)).status, 404);
     assert.equal((await accept('A'.repeat(43))).status, 404);
     const members = dataOf(

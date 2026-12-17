@@ -9,7 +9,7 @@ import {
   useRemoveAiKey,
   useRemoveNotability,
   useSaveAiKey,
-  useSetAiModel,
+  useSetAiChoice,
 } from '@/api/queries/whiteboards';
 import { startNotability } from '@/api/services/whiteboardService';
 import { FormError } from '@/components/auth/auth-ui';
@@ -18,65 +18,31 @@ import { PageMetadata } from '@/components/shared/PageMetadata';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { pageTitle } from '@/data/pageTitles';
 import { useCurrentWorkspace } from '@/features/workspaces/useCurrentWorkspace';
 import { useLanguage } from '@/hooks/useLanguage';
 import { SettingsFrame, SettingsSection } from '@/pages/settings/SettingsLayout';
+import { ModelSelect } from '@/features/whiteboards/ModelSelect';
 import { pathTo, ROUTES } from '@/router/routes';
-import { TUTOR_MODELS, type AiKeyStatus, type TutorModel } from '@api-types/ai';
-
-const modelKey = (id: TutorModel) =>
-  id.replace(/[^a-z0-9]+/g, '_') as
-    | 'google_gemini_3_8_flash'
-    | 'anthropic_claude_sonnet_5_5'
-    | 'google_gemini_4_argon'
-    | 'anthropic_claude_haiku_5_5';
-
-function ModelChoice({
-  value,
-  onChange,
-}: {
-  value: TutorModel;
-  onChange: (model: TutorModel) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <RadioGroup
-      className="flex flex-col gap-3"
-      value={value}
-      aria-label={t('aiKey.model')}
-      onValueChange={(next) => {
-        const model = TUTOR_MODELS.find(({ id }) => id === next)?.id;
-        if (model !== undefined) {
-          onChange(model);
-        }
-      }}
-    >
-      {TUTOR_MODELS.map(({ id, label }) => (
-        <div key={id} className="flex items-start gap-3">
-          <RadioGroupItem value={id} id={`model-${id}`} className="mt-1" />
-          <Label htmlFor={`model-${id}`} className="flex flex-col items-start gap-0.5">
-            <span>{label}</span>
-            <span className="text-xs font-normal text-muted-foreground">
-              {t(`aiKey.models.${modelKey(id)}`)}
-            </span>
-          </Label>
-        </div>
-      ))}
-    </RadioGroup>
-  );
-}
+import {
+  DEFAULT_TUTOR_MODEL,
+  REASONING_EFFORTS,
+  type AiKeyStatus,
+  type ReasoningEffort,
+  type TutorModel,
+} from '@api-types/ai';
 
 /** A new key. What is typed lives in this form only, and is gone once it is saved. */
 function KeyForm({
   workspaceId,
   model,
+  effort,
   onDone,
 }: {
   workspaceId: string;
   model: TutorModel;
+  effort: ReasoningEffort;
   onDone?: () => void;
 }) {
   const { t } = useTranslation();
@@ -86,7 +52,7 @@ function KeyForm({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     save.mutate(
-      { key: key.trim(), name: name.trim(), model },
+      { key: key.trim(), name: name.trim(), model, effort },
       {
         onSuccess: () => {
           setKey('');
@@ -164,6 +130,7 @@ function SavedKey({ workspaceId, status }: { workspaceId: string; status: AiKeyS
       <KeyForm
         workspaceId={workspaceId}
         model={status.model}
+        effort={status.effort}
         onDone={() => {
           setReplacing(false);
         }}
@@ -271,8 +238,10 @@ function AiSetup({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const status = useAiKey(workspaceId);
-  const setModel = useSetAiModel(workspaceId);
-  const [picked, setPicked] = useState<TutorModel>(TUTOR_MODELS[0].id);
+  const setChoice = useSetAiChoice(workspaceId);
+  const [picked, setPicked] = useState<TutorModel>(DEFAULT_TUTOR_MODEL);
+  const [effort, setEffort] = useState<ReasoningEffort>('low');
+  const [reasoning, setReasoning] = useState(false);
   if (status.isError) {
     return <FormError>{t('aiKey.loadFailed')}</FormError>;
   }
@@ -286,20 +255,57 @@ function AiSetup({ workspaceId }: { workspaceId: string }) {
         {connected ? (
           <SavedKey workspaceId={workspaceId} status={status.data} />
         ) : (
-          <KeyForm workspaceId={workspaceId} model={picked} />
+          <KeyForm workspaceId={workspaceId} model={picked} effort={effort} />
         )}
       </SettingsSection>
       <SettingsSection id="ai-model" title={t('aiKey.model')} hint={t('aiKey.modelHint')}>
-        <ModelChoice
-          value={connected ? (setModel.isPending ? setModel.variables : model) : picked}
+        <ModelSelect
+          workspaceId={workspaceId}
+          value={
+            connected && setChoice.isPending && setChoice.variables.model !== undefined
+              ? setChoice.variables.model
+              : connected
+                ? model
+                : picked
+          }
+          onCurrent={(row) => {
+            setReasoning(row?.reasoning === true);
+          }}
           onChange={(next) => {
             if (connected) {
-              setModel.mutate(next);
+              setChoice.mutate({ model: next });
             } else {
               setPicked(next);
             }
           }}
         />
+        {reasoning ? (
+          <div
+            className="flex flex-wrap gap-1"
+            role="group"
+            aria-label={t('whiteboards.tutor.effort')}
+          >
+            {REASONING_EFFORTS.map((next) => (
+              <Button
+                key={next}
+                type="button"
+                size="sm"
+                variant={
+                  (connected ? status.data.effort : effort) === next ? 'secondary' : 'outline'
+                }
+                onClick={() => {
+                  if (connected) {
+                    setChoice.mutate({ effort: next });
+                  } else {
+                    setEffort(next);
+                  }
+                }}
+              >
+                {t(`whiteboards.tutor.efforts.${next}`)}
+              </Button>
+            ))}
+          </div>
+        ) : null}
       </SettingsSection>
       <SettingsSection id="ai-claude" title={t('aiKey.claudeTitle')} hint={t('aiKey.claudeHint')}>
         <Button asChild variant="outline" className="self-start">

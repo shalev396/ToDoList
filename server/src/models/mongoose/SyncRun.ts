@@ -111,7 +111,7 @@ export const SyncRunRepository: ISyncRunRepository = {
     const doc = await SyncRunMongoModel.findOneAndUpdate(
       { _id: id, workspaceId },
       { $set: setFields(patch, PATCH_KEYS) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<SyncRunFields>();
     return doc ? toSyncRunData(doc) : null;
   },
@@ -151,7 +151,7 @@ export const SyncRunRepository: ISyncRunRepository = {
     const doc = await SyncRunMongoModel.findOneAndUpdate(
       { _id: id, workspaceId, status: { $in: [...statuses] } },
       { $set: setFields(patch, PATCH_KEYS) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<SyncRunFields>();
     return doc ? toSyncRunData(doc) : null;
   },

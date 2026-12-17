@@ -72,7 +72,7 @@ export const ViewRepository: IViewRepository = {
     const doc = await ViewMongoModel.findOneAndUpdate(
       { _id: id, workspaceId },
       { $set: setFields(patch, PATCH_KEYS) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<ViewFields>();
     return doc ? toViewData(doc) : null;
   },

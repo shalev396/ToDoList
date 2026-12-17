@@ -95,7 +95,15 @@ export const whiteboards = {
     title: 'Tutor',
     close: 'Close the tutor',
     empty:
-      'Ask about this page, or an exercise in your document. The tutor writes one step on the board, then waits for you.',
+      'Ask about this page, or an exercise in your document. A full answer is written out, one idea after another.',
+    modelSearch: 'Search models',
+    modelEmpty: 'No model with that name',
+    effort: 'Thinking',
+    efforts: { off: 'Off', low: 'Low', medium: 'Medium', high: 'High' },
+    spent: '{{amount}} spent',
+    style: 'How it draws',
+    styleText: 'Text',
+    styleVisual: 'Visual',
     prompt: 'Ask the tutor',
     send: 'Send',
     stop: 'Stop',
@@ -161,7 +169,8 @@ export const aiKey = {
   replace: 'Replace',
   remove: 'Remove',
   model: 'Model',
-  modelHint: 'A faster model starts writing sooner. You can change it at any time.',
+  modelHint:
+    'Any model on OpenRouter. A faster one starts writing sooner. You can change it at any time.',
   models: {
     google_gemini_3_8_flash: 'Low cost and quick to start. Recommended.',
     anthropic_claude_sonnet_5_5: 'Quickest to start, strong at explaining. Costs more.',

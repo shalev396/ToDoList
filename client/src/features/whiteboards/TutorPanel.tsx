@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,14 +14,20 @@ import {
   SquareDashed,
   X,
 } from 'lucide-react';
-import { useAiKey } from '@/api/queries/whiteboards';
+import { useAiKey, useSetAiChoice } from '@/api/queries/whiteboards';
 import { Button } from '@/components/ui/button';
 import { isRtl } from '@/features/whiteboards/direction';
 import { RichText } from '@/features/whiteboards/RichText';
 import { useLanguage } from '@/hooks/useLanguage';
 import { cn } from '@/lib/utils';
+import { ModelSelect } from '@/features/whiteboards/ModelSelect';
 import { pathTo, ROUTES } from '@/router/routes';
-import { TUTOR_MODELS, type TutorAction, type TutorErrorCode } from '@api-types/ai';
+import {
+  REASONING_EFFORTS,
+  type ReasoningEffort,
+  type TutorAction,
+  type TutorErrorCode,
+} from '@api-types/ai';
 
 export interface TutorMessage {
   id: string;
@@ -71,6 +77,8 @@ function NoKey({ children }: { children?: ReactNode }) {
 /** The tutor beside the board: what was said, the four one-step buttons, and the question box. */
 export function TutorPanel({
   workspaceId,
+  style,
+  onStyle,
   messages,
   busy,
   given,
@@ -83,6 +91,8 @@ export function TutorPanel({
   onClose,
 }: {
   workspaceId: string;
+  style: 'text' | 'visual';
+  onStyle: (style: 'text' | 'visual') => void;
   messages: readonly TutorMessage[];
   busy: boolean;
   /** Goes up each time a part of the page is given to the tutor. */
@@ -98,7 +108,13 @@ export function TutorPanel({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { language } = useLanguage();
   const { data: key } = useAiKey(workspaceId);
+  const setChoice = useSetAiChoice(workspaceId);
+  const [reasoning, setReasoning] = useState(false);
+  const onCurrent = useCallback((model: { reasoning: boolean } | null) => {
+    setReasoning(model?.reasoning === true);
+  }, []);
   const [prompt, setPrompt] = useState('');
   const [talk, setTalk] = useState(false);
   const chatting = talk || attached !== null;
@@ -123,7 +139,14 @@ export function TutorPanel({
     setPrompt('');
     onAsk(chatting ? 'chat' : 'ask', text);
   };
-  const model = TUTOR_MODELS.find(({ id }) => id === key?.model)?.label;
+  const spent =
+    key === undefined
+      ? ''
+      : new Intl.NumberFormat(language, {
+          style: 'currency',
+          currency: 'USD',
+          maximumFractionDigits: 4,
+        }).format(key.spent);
 
   return (
     <aside
@@ -133,9 +156,6 @@ export function TutorPanel({
       <header className="flex items-center gap-2 border-b px-3 py-1.5">
         <Sparkles className="size-4 text-primary" aria-hidden="true" />
         <h2 className="text-sm font-semibold">{t('whiteboards.tutor.title')}</h2>
-        {key?.connected === true ? (
-          <span className="truncate text-xs text-muted-foreground">{model}</span>
-        ) : null}
         <Button
           type="button"
           variant="ghost"
@@ -147,6 +167,68 @@ export function TutorPanel({
           <X />
         </Button>
       </header>
+      {key?.connected === true ? (
+        <div className="flex flex-col gap-2 border-b px-3 py-2">
+          <div className="flex items-center gap-2">
+            <ModelSelect
+              workspaceId={workspaceId}
+              value={
+                setChoice.isPending && setChoice.variables.model !== undefined
+                  ? setChoice.variables.model
+                  : key.model
+              }
+              disabled={setChoice.isPending}
+              onCurrent={onCurrent}
+              onChange={(model) => {
+                setChoice.mutate({ model });
+              }}
+            />
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {t('whiteboards.tutor.spent', { amount: spent })}
+            </span>
+          </div>
+          {reasoning ? (
+            <div
+              className="flex flex-wrap gap-1"
+              role="group"
+              aria-label={t('whiteboards.tutor.effort')}
+            >
+              {REASONING_EFFORTS.map((effort) => (
+                <Button
+                  key={effort}
+                  type="button"
+                  size="sm"
+                  variant={key.effort === effort ? 'secondary' : 'ghost'}
+                  className="h-7 px-2 text-xs"
+                  onClick={() => {
+                    setChoice.mutate({ effort: effort satisfies ReasoningEffort });
+                  }}
+                >
+                  {t(`whiteboards.tutor.efforts.${effort}`)}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          <div className="flex gap-1" role="group" aria-label={t('whiteboards.tutor.style')}>
+            {(['text', 'visual'] as const).map((next) => (
+              <Button
+                key={next}
+                type="button"
+                size="sm"
+                variant={style === next ? 'secondary' : 'ghost'}
+                className="h-7 px-2 text-xs"
+                onClick={() => {
+                  onStyle(next);
+                }}
+              >
+                {t(
+                  next === 'text' ? 'whiteboards.tutor.styleText' : 'whiteboards.tutor.styleVisual',
+                )}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3" aria-live="polite">
         {key?.connected === false ? (

@@ -479,7 +479,7 @@ async function refreshCopyProps(workspaceId: string, id: string): Promise<ItemFi
         },
       },
     ],
-    { new: true },
+    { returnDocument: 'after', updatePipeline: true },
   ).lean<ItemFields>();
 }
 
@@ -604,13 +604,13 @@ async function inheritDisabled(workspaceId: string, item: ItemUpsert): Promise<v
     ...scope,
     'props.eventId': { $regex: `^${literal}(_R[0-9TZ]+)?$` },
     startAt: { $lt: item.startAt },
-  })
+  } as never)
     .sort({ startAt: -1 })
     .select({ 'overlay.disabled': 1 })
     .lean<{ overlay?: { disabled?: boolean | null } }>();
   if (before?.overlay?.disabled !== true) return;
   await ItemMongoModel.updateOne(
-    { ...scope, 'source.externalId': item.source.externalId },
+    { ...scope, 'source.externalId': item.source.externalId } as never,
     { $set: { 'overlay.disabled': true } },
   );
 }
@@ -656,7 +656,7 @@ export const ItemRepository: IItemRepository = {
         kind: { $nin: [...SCHEDULED_KINDS] },
       },
       { $set: setFields(withPreview(patch), LOCAL_PATCH_KEYS) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<ItemFields>();
     if (doc) {
       // The to-do's sharing moved: its provider copies' mark follows.
@@ -693,7 +693,7 @@ export const ItemRepository: IItemRepository = {
         ...(unchangedSince === undefined ? {} : { updatedAt: unchangedSince }),
       },
       { $set: { ...setFields(withPreview(patch), SCHEDULED_PATCH_KEYS), updatedAt: stamp } },
-      { new: true, runValidators: true, timestamps: false },
+      { returnDocument: 'after', runValidators: true, timestamps: false },
     ).lean<ItemFields>();
     return doc ? toItemData(doc) : null;
   },
@@ -730,7 +730,7 @@ export const ItemRepository: IItemRepository = {
             deletedAt: null,
           },
         },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       ).lean<ItemFields>();
       if (doc === null) return { item: toItemData(stored), outcome: 'refused' };
       return { item: toItemData(doc), outcome: 'updated' };
@@ -775,7 +775,7 @@ export const ItemRepository: IItemRepository = {
           },
         },
       ],
-      { new: true, timestamps: false },
+      { returnDocument: 'after', timestamps: false, updatePipeline: true },
     ).lean<ItemFields>();
     return doc ? toItemData(doc) : null;
   },
@@ -794,15 +794,19 @@ export const ItemRepository: IItemRepository = {
       updatedAt: '$$NOW',
     };
     const live = await ItemMongoModel.updateMany(
-      { ...legs, deletedAt: null },
+      { ...legs, deletedAt: null } as never,
       [{ $set: { deletedAt: { $literal: at }, ...skipped } }],
-      { timestamps: false },
+      { timestamps: false, updatePipeline: true },
     );
     // Its tombstones too: a restore that raced the leave would bring one back otherwise.
     await ItemMongoModel.updateMany(
-      { ...legs, deletedAt: { $type: 'date' }, 'props.travel.removedReason': { $ne: 'skipped' } },
+      {
+        ...legs,
+        deletedAt: { $type: 'date' },
+        'props.travel.removedReason': { $ne: 'skipped' },
+      } as never,
       [{ $set: skipped }],
-      { timestamps: false },
+      { timestamps: false, updatePipeline: true },
     );
     return live.modifiedCount;
   },
@@ -822,7 +826,7 @@ export const ItemRepository: IItemRepository = {
         'source.provider': { $ne: 'local' },
       },
       { $set: set },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<ItemFields>();
     return doc ? toItemData(doc) : null;
   },
@@ -845,7 +849,7 @@ export const ItemRepository: IItemRepository = {
         ...(Object.keys(set).length === 0 ? {} : { $set: set }),
         ...(Object.keys(unset).length === 0 ? {} : { $unset: unset }),
       },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<ItemFields>();
     return doc ? toItemData(doc) : null;
   },
@@ -859,7 +863,7 @@ export const ItemRepository: IItemRepository = {
           $pull: { 'overlay.disabledOccurrences': originalStart },
           $set: { 'overlay.editedAt': at },
         },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean<ItemFields>();
       return doc ? toItemData(doc) : null;
     }
@@ -877,13 +881,13 @@ export const ItemRepository: IItemRepository = {
         },
         $set: { 'overlay.editedAt': at },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<ItemFields>();
     if (added) return toItemData(added);
     const doc = await ItemMongoModel.findOneAndUpdate(
       filter,
       { $set: { 'overlay.editedAt': at } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<ItemFields>();
     return doc ? toItemData(doc) : null;
   },
@@ -1017,7 +1021,7 @@ export const ItemRepository: IItemRepository = {
     const doc = await ItemMongoModel.findOneAndUpdate(
       { _id: localId, workspaceId, 'copies.requestId': requestId },
       { $set: set },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<ItemFields>();
     if (doc === null) return null;
     const refreshed = await refreshCopyProps(workspaceId, localId);

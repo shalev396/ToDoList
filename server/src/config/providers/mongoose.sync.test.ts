@@ -62,10 +62,11 @@ describe('syncMongo (sync-db on MongoDB)', () => {
     assert.ok(first.includes('Places: indexes ok (2), validator ok'), first.join('\n'));
     assert.ok(first.includes('TravelRules: indexes ok (1), validator ok'), first.join('\n'));
     assert.ok(first.includes('TravelProfiles: indexes ok (2), validator ok'), first.join('\n'));
-    // Whiteboards add five collections, the tutor's keys one (one key each per workspace).
+    // Whiteboards add five collections, the tutor's keys one, and a cost row per turn.
     assert.ok(first.includes('AiKeys: indexes ok (1)'), first.join('\n'));
     assert.ok(first.includes('NotabilityLinks: indexes ok (2)'), first.join('\n'));
-    assert.equal(first.length, 33, first.join('\n'));
+    assert.ok(first.includes('TutorUsage: indexes ok (1)'), first.join('\n'));
+    assert.equal(first.length, 34, first.join('\n'));
   });
 
   it('reports collection names and counts only, never a value', () => {
@@ -85,7 +86,9 @@ describe('syncMongo (sync-db on MongoDB)', () => {
   });
 
   it('drops an index the schema no longer declares and says so', async () => {
-    await connection.collection('Views').createIndex({ ownerUserId: 1 }, { name: 'stale_index' });
+    await connection
+      .collection('Views')
+      .createIndex({ ownerUserId: 1 }, { name: 'stale_index' }, undefined);
     const lines = await syncDB();
     assert.ok(lines.includes('Views: indexes ok (1), dropped stale_index'), lines.join('\n'));
   });
@@ -100,7 +103,8 @@ describe('syncMongo (sync-db on MongoDB)', () => {
     await items.dropIndex(textIndex.name);
     await items.createIndex(
       { title: 'text', bodyPreview: 'text' },
-      { weights: { title: 5, bodyPreview: 1 }, default_language: 'none' },
+      { weights: { title: 5, bodyPreview: 1 }, defaultLanguage: 'none' },
+      undefined,
     );
     const lines = await syncDB();
     assert.ok(

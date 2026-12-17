@@ -1,7 +1,7 @@
 import { api } from '@/api/instance';
 import type { ApiRequestConfig } from '@/types';
 import type { ApiSuccessResponse } from '@api-types/api-contracts';
-import type { AiKeyStatus, TutorModel } from '@api-types/ai';
+import type { AiKeyStatus, CatalogModel, ReasoningEffort, TutorModel } from '@api-types/ai';
 import type { NotabilityNote, NotabilityStatus } from '@api-types/notability';
 import type {
   AiBlock,
@@ -97,15 +97,24 @@ export const getAiKey = (wid: string, config?: ApiRequestConfig) =>
 
 export async function saveAiKey(
   wid: string,
-  body: { key: string; name: string; model: TutorModel },
+  body: { key: string; name: string; model: TutorModel; effort?: ReasoningEffort },
 ): Promise<AiKeyStatus> {
   const config = { suppressErrorToast: true };
   return (await api.put<ApiSuccessResponse<AiKeyStatus>>(keyPath(wid), body, config)).data.data;
 }
 
-export async function setAiModel(wid: string, model: TutorModel): Promise<AiKeyStatus> {
-  return (await api.patch<ApiSuccessResponse<AiKeyStatus>>(keyPath(wid), { model })).data.data;
+export async function setAiChoice(
+  wid: string,
+  choice: { model?: TutorModel; effort?: ReasoningEffort },
+): Promise<AiKeyStatus> {
+  return (await api.patch<ApiSuccessResponse<AiKeyStatus>>(keyPath(wid), choice)).data.data;
 }
+
+export const searchAiModels = (wid: string, q: string, id: string, config?: ApiRequestConfig) =>
+  read<{ models: CatalogModel[] }>(
+    `/private/workspaces/${encodeURIComponent(wid)}/ai-models?q=${encodeURIComponent(q)}&id=${encodeURIComponent(id)}`,
+    config,
+  );
 
 export async function removeAiKey(wid: string): Promise<AiKeyStatus> {
   return (await api.delete<ApiSuccessResponse<AiKeyStatus>>(keyPath(wid))).data.data;
@@ -133,8 +142,14 @@ export async function removeNotability(wid: string): Promise<NotabilityStatus> {
 export const searchNotability = (wid: string, q: string, config?: ApiRequestConfig) =>
   read<NotabilityNote[]>(notabilityPath(wid, `/notes?q=${encodeURIComponent(q)}`), config);
 
+export interface NotabilityFile {
+  name: string;
+  mime: string;
+  base64: string;
+}
+
 export const attachNotabilityNote = (wid: string, id: string, note: NotabilityNote) =>
-  post<unknown>(
+  post<{ files?: NotabilityFile[] }>(
     boardPath(wid, id, 'notability'),
     { noteId: note.id, title: note.title },
     { suppressErrorToast: true },

@@ -437,6 +437,7 @@ export const MANIFEST: readonly Entry[] = [
   },
   { method: 'DELETE', path: `${W}/notability`, expect: [2], noBadInput: true },
   { method: 'GET', path: `${W}/ai-key`, expect: [2] },
+  { method: 'GET', path: `${W}/ai-models`, expect: [2] },
   {
     method: 'PUT',
     path: `${W}/ai-key`,

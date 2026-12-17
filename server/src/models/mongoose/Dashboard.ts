@@ -219,7 +219,7 @@ export const DashboardRepository: IDashboardRepository = {
     const doc = await DashboardMongoModel.findOneAndUpdate(
       { _id: id, workspaceId, version: expectedVersion, deletedAt: null },
       { $set: setFields(next, REPLACEMENT_KEYS), $inc: { version: 1 } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<DashboardFields>();
     return doc ? toDashboardData(doc) : null;
   },
@@ -232,7 +232,7 @@ export const DashboardRepository: IDashboardRepository = {
     const doc = await DashboardMongoModel.findOneAndUpdate(
       { _id: id, workspaceId, version, deletedAt: null },
       { $set: { published: snapshot, publishedVersion: version } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<DashboardFields>();
     return doc ? toDashboardData(doc) : null;
   },

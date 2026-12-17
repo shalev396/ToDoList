@@ -85,7 +85,7 @@ export const PlaceRepository: IPlaceRepository = {
     const doc = await PlaceMongoModel.findOneAndUpdate(
       { _id: id, workspaceId, ownerUserId },
       { $set: setFields(patch, PATCH_KEYS) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<PlaceFields>();
     return doc ? toPlaceData(doc) : null;
   },
