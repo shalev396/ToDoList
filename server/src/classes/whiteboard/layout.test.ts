@@ -30,4 +30,8 @@ describe('roomOn', () => {
       ],
     );
   });
+
+  it('keeps a line of writing out of a band the picture called empty', () => {
+    assert.deepEqual(roomOn([at('write', 80, 40)], 2263, [[60, 400]]), [[136, 400]]);
+  });
 });
