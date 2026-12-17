@@ -254,5 +254,15 @@ describe('reading its answers', () => {
     assert.deepEqual(notes, [{ id: 'n1', title: 'Midterm', detail: 'Calculus' }]);
     assert.deepEqual(matching(notes, 'calc'), notes);
     assert.deepEqual(matching(notes, 'other'), []);
+    const inside = notesIn({
+      workspaces: [
+        {
+          id: '11b992fb-46b9-476e-aa02-f143e8616e8e',
+          title: 'Private Workspace',
+          notes: [{ id: 'n1', title: 'Midterm' }],
+        },
+      ],
+    });
+    assert.deepEqual(inside, [{ id: 'n1', title: 'Midterm', detail: null }]);
   });
 });
