@@ -58,7 +58,7 @@ export const MembershipRepository: IMembershipRepository = {
         },
         $setOnInsert: { _id: randomUUID() },
       },
-      { upsert: true, new: true, runValidators: true },
+      { upsert: true, returnDocument: 'after', runValidators: true },
     ).lean<MembershipFields>();
     return toMembershipData(doc);
   },
@@ -83,7 +83,7 @@ export const MembershipRepository: IMembershipRepository = {
     const doc = await MembershipMongoModel.findOneAndUpdate(
       { workspaceId, userId, status: 'active' },
       { $set: setFields(patch, ['role']) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<MembershipFields>();
     return doc ? toMembershipData(doc) : null;
   },

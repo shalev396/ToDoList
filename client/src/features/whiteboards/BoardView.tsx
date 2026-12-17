@@ -59,6 +59,8 @@ import { useTutor } from '@/features/whiteboards/useTutor';
 import { cn } from '@/lib/utils';
 import type { TutorAction } from '@api-types/ai';
 import {
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
   PAPERS,
   shapeBox,
   type AiBlock,
@@ -208,6 +210,10 @@ export function BoardView({
   const [tool, setTool] = useState<ToolState>(storedTool);
   const [selection, setSelection] = useState<{ pageId: string; ids: readonly string[] }>();
   const [current, setCurrent] = useState(board.pages[0]?.id ?? '');
+  const styleKey = `todolist.tutor.style.${board.id}`;
+  const [tutorStyle, setTutorStyle] = useState<'text' | 'visual'>(() =>
+    localStorage.getItem(styleKey) === 'visual' ? 'visual' : 'text',
+  );
   // Upright on a tablet or a phone it would take half of the page: there it is opened when wanted.
   const [tutorOpen, setTutorOpen] = useState(
     () => window.matchMedia('(min-width: 1024px)').matches,
@@ -227,7 +233,24 @@ export function BoardView({
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
   const [printing, setPrinting] = useState(false);
   const [title, setTitle] = useState(board.title);
-  const { view, watch, onDrawing, zoom, zoomTo, scale, handlers } = useBoardGestures(tool.finger);
+  const toolBeforeEraser = useRef<ToolState['tool']>('pen');
+  const toggleEraser = useCallback(() => {
+    setTool((current) => {
+      if (current.tool === 'eraser') {
+        const next = { ...current, tool: toolBeforeEraser.current };
+        storeTool(next);
+        return next;
+      }
+      toolBeforeEraser.current = current.tool;
+      const next = { ...current, tool: 'eraser' as const };
+      storeTool(next);
+      return next;
+    });
+  }, []);
+  const { view, watch, onDrawing, zoom, zoomTo, scale, handlers } = useBoardGestures(tool.finger, {
+    onTwoFingerTap: toggleEraser,
+    onPenButton: toggleEraser,
+  });
 
   useLiveChanges(workspaceId, board.id, store, board.pages.length, reload);
 
@@ -325,6 +348,9 @@ export function BoardView({
     if (page !== undefined && page.id !== current) {
       setCurrent(page.id);
     }
+    if (element.scrollTop + element.clientHeight > element.scrollHeight - 120) {
+      extend();
+    }
   };
 
   const showShape = (pageId: string, shape: Shape) => {
@@ -339,7 +365,47 @@ export function BoardView({
       element.scrollBy({ top: top - rect.height * 0.25, behavior: 'smooth' });
     }
   };
-  const tutor = useTutor(workspaceId, board.id, store, showShape);
+  const growing = useRef(false);
+  const extend = useCallback(() => {
+    if (growing.current || board.pages.length >= 200) {
+      return;
+    }
+    growing.current = true;
+    void addPage(workspaceId, board.id)
+      .then(reload)
+      .finally(() => {
+        growing.current = false;
+      });
+  }, [workspaceId, board.id, board.pages.length, reload]);
+  const onPage = useCallback(
+    (pageId: string) => {
+      queryClient.setQueryData<WhiteboardDetail>(
+        queryKeys.whiteboard(workspaceId, board.id),
+        (currentBoard) => {
+          if (currentBoard === undefined || currentBoard.pages.some((page) => page.id === pageId)) {
+            return currentBoard;
+          }
+          const order = (currentBoard.pages.at(-1)?.order ?? 0) + 1;
+          return {
+            ...currentBoard,
+            pageCount: currentBoard.pageCount + 1,
+            pages: [
+              ...currentBoard.pages,
+              {
+                id: pageId,
+                order,
+                width: PAGE_WIDTH,
+                height: PAGE_HEIGHT,
+                backgroundUrl: null,
+              },
+            ],
+          };
+        },
+      );
+    },
+    [queryClient, workspaceId, board.id],
+  );
+  const tutor = useTutor(workspaceId, board.id, store, showShape, tutorStyle, onPage);
 
   const change = async (patch: Parameters<typeof updateWhiteboard>[2]) => {
     await updateWhiteboard(workspaceId, board.id, patch);
@@ -700,6 +766,7 @@ export function BoardView({
                     onSelect={onSelect}
                     onUse={setCurrent}
                     onPictureError={refreshPictures}
+                    onNearEnd={index === board.pages.length - 1 ? extend : undefined}
                   />
                 ))}
                 <Button
@@ -753,6 +820,11 @@ export function BoardView({
           {tutorOpen ? (
             <TutorPanel
               workspaceId={workspaceId}
+              style={tutorStyle}
+              onStyle={(next) => {
+                setTutorStyle(next);
+                localStorage.setItem(styleKey, next);
+              }}
               messages={tutor.messages}
               busy={tutor.busy}
               given={given}

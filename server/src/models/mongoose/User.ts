@@ -119,7 +119,7 @@ export const UserRepository: IUserRepository = {
           _id: randomUUID(),
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     );
     return toUserData(doc);
   },
@@ -132,7 +132,11 @@ export const UserRepository: IUserRepository = {
     if (data.name !== undefined) update['name'] = data.name;
     if (data.photoId !== undefined) update['photoId'] = data.photoId;
 
-    const doc = await UserMongoModel.findByIdAndUpdate(id, { $set: update }, { new: true });
+    const doc = await UserMongoModel.findByIdAndUpdate(
+      id,
+      { $set: update },
+      { returnDocument: 'after' },
+    );
     if (doc === null) throw new Error('User not found');
     return toUserData(doc);
   },
@@ -141,7 +145,7 @@ export const UserRepository: IUserRepository = {
     const doc = await UserMongoModel.findByIdAndUpdate(
       userId,
       { $set: { defaultWorkspaceId: workspaceId } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (doc === null) throw new Error('User not found');
     return toUserData(doc);

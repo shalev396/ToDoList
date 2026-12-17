@@ -24,7 +24,7 @@ const PATH = '/workspaces/:wid/notability';
 const member = requireWorkspace('viewer');
 
 const StartBody = z.strictObject({ lng: z.enum(OAUTH_LANGUAGES).optional() });
-const SearchQuery = z.strictObject({ q: z.string().trim().min(1).max(200) });
+const SearchQuery = z.strictObject({ q: z.string().trim().max(200).optional() });
 const AttachBody = z.strictObject({
   noteId: z.string().min(1).max(300),
   title: z.string().trim().min(1).max(200),
@@ -55,14 +55,57 @@ const remove: RequestHandler = async (req, res) => {
   res.success(await NotabilityLink.status(caller(req)));
 };
 const search: RequestHandler = async (req, res) => {
-  res.success(await NotabilityLink.search(caller(req), parseOr400(SearchQuery, req.query).q));
+  res.success(await NotabilityLink.search(caller(req), parseOr400(SearchQuery, req.query).q ?? ''));
 };
+
+/** An attachment the browser can import. A private or huge file is left out. */
+async function deliver(file: {
+  name: string;
+  mime: string;
+  body: string;
+  kind: 'base64' | 'url';
+}): Promise<{ name: string; mime: string; base64: string } | null> {
+  const MAX = 1_500_000;
+  let raw: Buffer;
+  if (file.kind === 'base64') {
+    raw = Buffer.from(file.body, 'base64');
+  } else {
+    let url: URL;
+    try {
+      url = new URL(file.body);
+    } catch {
+      return null;
+    }
+    const host = url.hostname;
+    const blocked =
+      url.protocol !== 'https:' ||
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      /^\d+\.\d+\.\d+\.\d+$/.test(host);
+    if (blocked) return null;
+    const response = await fetch(file.body, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) return null;
+    raw = Buffer.from(await response.arrayBuffer());
+  }
+  if (raw.length === 0 || raw.length > MAX) return null;
+  return { name: file.name.slice(0, 200), mime: file.mime, base64: raw.toString('base64') };
+}
+
 const attach: RequestHandler = async (req, res) => {
   const { noteId, title } = parseOr400(AttachBody, req.body);
   const board = await Whiteboard.find(caller(req), routeParam(req, 'bid'));
-  const text = await NotabilityLink.read(caller(req), noteId);
-  if (text === '') throw new ValidationError('noteId: this note has no text to read');
-  res.success(await board.importText(title, text), 201);
+  const note = await NotabilityLink.read(caller(req), noteId);
+  if (note.text === '' && note.files.length === 0) {
+    throw new ValidationError('noteId: this note has no text to read');
+  }
+  const source = await board.importText(title, note.text === '' ? title : note.text);
+  const files = (
+    await Promise.all(note.files.slice(0, 8).map((file) => deliver(file).catch(() => null)))
+  ).flatMap((file) => file ?? []);
+  res.success({ ...source, files }, 201);
 };
 
 router.get(PATH, member, status);

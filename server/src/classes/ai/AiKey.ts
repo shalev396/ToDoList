@@ -8,13 +8,16 @@ import { randomUUID } from 'node:crypto';
 
 import { AppError } from '../../errors/AppError.js';
 import { ValidationError } from '../../errors/ValidationError.js';
-import { getAiKeyRepository } from '../../models/index.js';
+import { getAiKeyRepository, getTutorUsageRepository } from '../../models/index.js';
 import { open, seal } from '../../services/crypto/envelope.js';
 import { stageKeyProvider } from '../../services/crypto/stageKeyProvider.js';
 import {
+  DEFAULT_EFFORT,
   DEFAULT_TUTOR_MODEL,
-  TUTOR_MODEL_IDS,
+  MODEL_ID,
+  REASONING_EFFORTS,
   type AiKeyStatus,
+  type ReasoningEffort,
   type TutorModel,
 } from '../../types/ai.js';
 import { AuditLog } from '../AuditLog.js';
@@ -25,23 +28,31 @@ import { checkKey, OpenRouterError } from './openRouter.js';
 const PROVIDER = 'openrouter';
 
 const modelOf = (id: string | undefined): TutorModel =>
-  TUTOR_MODEL_IDS.find((known) => known === id) ?? DEFAULT_TUTOR_MODEL;
+  id !== undefined && MODEL_ID.test(id) ? id : DEFAULT_TUTOR_MODEL;
+
+const effortOf = (id: string | undefined): ReasoningEffort =>
+  REASONING_EFFORTS.find((effort) => effort === id) ?? DEFAULT_EFFORT;
 
 export const AiKey = {
   async status(caller: Caller): Promise<AiKeyStatus> {
-    const row = await (await getAiKeyRepository()).findMeta(caller.workspaceId, caller.userId);
+    const [row, spent] = await Promise.all([
+      (await getAiKeyRepository()).findMeta(caller.workspaceId, caller.userId),
+      (await getTutorUsageRepository()).sum(caller.workspaceId, caller.userId),
+    ]);
     return {
       connected: row !== null,
       name: row?.name ?? null,
       model: modelOf(row?.model),
+      effort: effortOf(row?.effort),
       lastUsedAt: row?.lastUsedAt ?? null,
+      spent,
     };
   },
 
   /** Checks the key with OpenRouter, then seals it over the one before. */
   async save(
     caller: Caller,
-    input: { key: string; name: string; model: TutorModel },
+    input: { key: string; name: string; model: TutorModel; effort?: ReasoningEffort },
   ): Promise<AiKeyStatus> {
     // A name is shown back, so a key pasted into it by mistake must never be kept.
     if (input.name.includes(input.key) || /sk-or-/i.test(input.name)) {
@@ -67,7 +78,8 @@ export const AiKey = {
         id,
         ownerUserId: caller.userId,
         name: input.name,
-        model: input.model,
+        model: modelOf(input.model),
+        effort: input.effort ?? effortOf(held?.effort),
         enc: await seal(plaintext, context, stageKeyProvider()),
       });
     } finally {
@@ -77,9 +89,16 @@ export const AiKey = {
     return AiKey.status(caller);
   },
 
-  async setModel(caller: Caller, model: TutorModel): Promise<AiKeyStatus> {
+  async setChoice(
+    caller: Caller,
+    choice: { model?: TutorModel; effort?: ReasoningEffort },
+  ): Promise<AiKeyStatus> {
     const keys = await getAiKeyRepository();
-    if (!(await keys.setModel(caller.workspaceId, caller.userId, model))) {
+    const patch = {
+      ...(choice.model === undefined ? {} : { model: modelOf(choice.model) }),
+      ...(choice.effort === undefined ? {} : { effort: choice.effort }),
+    };
+    if (!(await keys.setChoice(caller.workspaceId, caller.userId, patch))) {
       throw new AppError(404, 'Add an OpenRouter key first');
     }
     return AiKey.status(caller);
@@ -96,7 +115,7 @@ export const AiKey = {
   /** Runs `fn` with the caller's own key and model; null when they have none. */
   async use<T>(
     caller: Caller,
-    fn: (key: string, model: TutorModel) => Promise<T>,
+    fn: (key: string, choice: { model: TutorModel; effort: ReasoningEffort }) => Promise<T>,
   ): Promise<T | null> {
     const keys = await getAiKeyRepository();
     const row = await keys.findSealedKey(caller.workspaceId, caller.userId);
@@ -110,14 +129,16 @@ export const AiKey = {
     const key = plaintext.toString('utf8');
     plaintext.fill(0);
     await keys.touch(caller.workspaceId, caller.userId, new Date());
-    return fn(key, modelOf(row.model));
+    return fn(key, { model: modelOf(row.model), effort: effortOf(row.effort) });
   },
 
   async forgetMember(workspaceId: string, userId: string): Promise<void> {
     await (await getAiKeyRepository()).delete(workspaceId, userId);
+    await (await getTutorUsageRepository()).deleteForMember(workspaceId, userId);
   },
 
   async forgetWorkspace(workspaceId: string): Promise<void> {
     await (await getAiKeyRepository()).deleteForWorkspace(workspaceId);
+    await (await getTutorUsageRepository()).deleteForWorkspace(workspaceId);
   },
 };

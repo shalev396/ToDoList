@@ -102,7 +102,7 @@ export const NotabilityLinkRepository: INotabilityLinkRepository = {
     const doc = await NotabilityLinkMongoModel.findOneAndUpdate(
       { 'pending.stateHash': stateHash },
       { $unset: { pending: 1 } },
-      { new: false },
+      { returnDocument: 'before' },
     )
       .select('+pending')
       .lean<LinkFields>();

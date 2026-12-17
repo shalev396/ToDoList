@@ -147,8 +147,7 @@ async function ensureBuiltIn(id: string): Promise<void> {
       deletedAt: null,
       'settings.attributes': { $exists: true, $not: { $elemMatch: { key: builtIn.key } } },
     },
-    // The driver's PushOperator type does not model `$position` on a dotted path.
-    { $push: { 'settings.attributes': { $each: [builtIn], $position: 0 } } } as never,
+    { $push: { 'settings.attributes': { $each: [builtIn], $position: 0 } } },
   );
 }
 
@@ -206,7 +205,7 @@ export const WorkspaceRepository: IWorkspaceRepository = {
           ...setFields(patch.settings ?? {}, PATCHABLE_SETTINGS, 'settings.'),
         },
       },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<WorkspaceFields>();
     return doc ? toWorkspaceData(doc) : null;
   },
@@ -222,7 +221,7 @@ export const WorkspaceRepository: IWorkspaceRepository = {
               : { integrationId: primary.integrationId, calendarId: primary.calendarId },
         },
       },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<WorkspaceFields>();
     return doc ? toWorkspaceData(doc) : null;
   },
@@ -298,7 +297,7 @@ export const WorkspaceRepository: IWorkspaceRepository = {
       },
       { $set: set },
       {
-        new: true,
+        returnDocument: 'after',
         arrayFilters: [{ 'a.key': key }],
         ...(unchangedSince === undefined ? {} : { timestamps: false }),
       },

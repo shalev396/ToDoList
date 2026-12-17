@@ -82,7 +82,9 @@ async function change(
   const doc = await TravelProfileMongoModel.findOneAndUpdate(
     ownFilter(workspaceId, ownerUserId),
     update,
-    { new: true },
+    Array.isArray(update)
+      ? { returnDocument: 'after', updatePipeline: true }
+      : { returnDocument: 'after' },
   ).lean<TravelProfileFields>();
   return doc ? toTravelProfileData(doc) : null;
 }
@@ -114,7 +116,7 @@ export const TravelProfileRepository: ITravelProfileRepository = {
               updatedAt: new Date(),
             },
           },
-          { upsert: true, new: true },
+          { upsert: true, returnDocument: 'after' },
         ).lean<TravelProfileFields>();
         return toTravelProfileData(doc);
       } catch (error) {
@@ -174,19 +176,23 @@ export const TravelProfileRepository: ITravelProfileRepository = {
 
   async forgetPlace(workspaceId, ownerUserId, placeId) {
     const place = { $literal: placeId };
-    await TravelProfileMongoModel.updateOne(ownFilter(workspaceId, ownerUserId), [
-      {
-        $set: {
-          itemPlaces: filteredMap('itemPlaces', { $ne: ['$$this.v', place] }),
-          containerPlaces: filteredMap('containerPlaces', { $ne: ['$$this.v', place] }),
-          // A trip key is `from|to|mode`: the trips from or to the place go.
-          tripLengths: filteredMap('tripLengths', {
-            $not: [{ $in: [place, { $split: ['$$this.k', '|'] }] }],
-          }),
-          updatedAt: '$$NOW',
+    await TravelProfileMongoModel.updateOne(
+      ownFilter(workspaceId, ownerUserId),
+      [
+        {
+          $set: {
+            itemPlaces: filteredMap('itemPlaces', { $ne: ['$$this.v', place] }),
+            containerPlaces: filteredMap('containerPlaces', { $ne: ['$$this.v', place] }),
+            // A trip key is `from|to|mode`: the trips from or to the place go.
+            tripLengths: filteredMap('tripLengths', {
+              $not: [{ $in: [place, { $split: ['$$this.k', '|'] }] }],
+            }),
+            updatedAt: '$$NOW',
+          },
         },
-      },
-    ]);
+      ],
+      { updatePipeline: true },
+    );
   },
 
   async delete(workspaceId, ownerUserId) {

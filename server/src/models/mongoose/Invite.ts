@@ -81,7 +81,7 @@ export const InviteRepository: IInviteRepository = {
     const doc = await InviteMongoModel.findOneAndUpdate(
       { _id: id, workspaceId, status: 'pending', expiresAt: { $gt: now } },
       { $set: { status: 'accepted', acceptedBy: userId, acceptedAt: now } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<InviteFields>();
     return doc ? toInviteData(doc) : null;
   },

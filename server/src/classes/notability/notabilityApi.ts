@@ -155,7 +155,16 @@ const Tool = z.object({
 export type NotabilityTool = z.infer<typeof Tool>;
 
 const ToolAnswer = z.object({
-  content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
+  content: z
+    .array(
+      z.object({
+        type: z.string(),
+        text: z.string().optional(),
+        data: z.string().optional(),
+        mimeType: z.string().optional(),
+      }),
+    )
+    .optional(),
   structuredContent: z.unknown().optional(),
   isError: z.boolean().optional(),
 });
@@ -163,6 +172,7 @@ const ToolAnswer = z.object({
 export interface ToolResult {
   text: string;
   data: unknown;
+  files: { name: string; mime: string; body: string; kind: 'base64' | 'url' }[];
 }
 
 const PROTOCOL = '2025-06-18';
@@ -184,7 +194,8 @@ function answerOf(text: string, id: number): unknown {
         .filter((data) => data !== '');
   for (const candidate of candidates) {
     const message = parsed(Message, candidate);
-    if (message.id === id && message.result !== undefined) return message.result;
+    // A server may send the id back as a string. Missing it is not this call's answer.
+    if (String(message.id) === String(id) && message.result !== undefined) return message.result;
   }
   throw new NotabilityError(502);
 }
@@ -210,8 +221,19 @@ export class NotabilitySession {
   }
 
   async tools(): Promise<NotabilityTool[]> {
-    const result = await this.#request('tools/list', {});
-    return parsed(z.object({ tools: z.array(Tool) }), JSON.stringify(result)).tools;
+    const page = z.object({
+      tools: z.array(Tool),
+      nextCursor: z.string().optional(),
+    });
+    const all: NotabilityTool[] = [];
+    let cursor: string | undefined;
+    do {
+      const result = await this.#request('tools/list', cursor === undefined ? {} : { cursor });
+      const listed = parsed(page, JSON.stringify(result));
+      all.push(...listed.tools);
+      cursor = listed.nextCursor;
+    } while (cursor !== undefined && cursor !== '' && all.length < 80);
+    return all;
   }
 
   async call(name: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -219,11 +241,18 @@ export class NotabilitySession {
     const answer = parsed(ToolAnswer, JSON.stringify(result));
     if (answer.isError === true) throw new NotabilityError(422);
     const text = (answer.content ?? []).flatMap((part) => part.text ?? []).join('\n\n');
-    if (answer.structuredContent !== undefined) return { text, data: answer.structuredContent };
+    const images = (answer.content ?? []).flatMap((part) =>
+      part.data !== undefined && part.mimeType !== undefined
+        ? [{ mime: part.mimeType, body: part.data, kind: 'base64' as const, name: 'attachment' }]
+        : [],
+    );
+    if (answer.structuredContent !== undefined) {
+      return { text, data: answer.structuredContent, files: images };
+    }
     try {
-      return { text, data: JSON.parse(text) as unknown };
+      return { text, data: JSON.parse(text) as unknown, files: images };
     } catch {
-      return { text, data: undefined };
+      return { text, data: undefined, files: images };
     }
   }
 

@@ -246,7 +246,7 @@ export const WhiteboardRepository: IWhiteboardRepository = {
     const doc = await WhiteboardMongoModel.findOneAndUpdate(
       { ...only(scope), _id: id },
       { $set: set },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<Stored<WhiteboardData>>();
     return doc ? toBoard(doc) : null;
   },
@@ -272,7 +272,7 @@ export const WhiteboardRepository: IWhiteboardRepository = {
     const board = await WhiteboardMongoModel.findOneAndUpdate(
       { ...only(scope), _id: boardId },
       { $inc: { rev: 1, pageCount: pages.length } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<Stored<WhiteboardData>>();
     return board?.rev ?? 0;
   },
@@ -316,7 +316,7 @@ export const WhiteboardRepository: IWhiteboardRepository = {
     const board = await WhiteboardMongoModel.findOneAndUpdate(
       { ...only(scope), _id: boardId },
       { $inc: { rev: 1 }, ...(author === 'user' ? {} : { $set: { drawnAt: now } }) },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<Stored<WhiteboardData>>();
     if (board === null) return 0;
     const { rev } = board;

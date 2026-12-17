@@ -35,6 +35,7 @@ import {
   type ITravelProfileRepository,
 } from './definitions/TravelProfile.js';
 import { AI_KEY_TABLE_NAME, type IAiKeyRepository } from './definitions/AiKey.js';
+import { TUTOR_USAGE_TABLE_NAME, type ITutorUsageRepository } from './definitions/TutorUsage.js';
 import {
   NOTABILITY_LINK_TABLE_NAME,
   type INotabilityLinkRepository,
@@ -241,6 +242,11 @@ export const getPlaceRepository = mongoOnly<IPlaceRepository>(
 export const getAiKeyRepository = mongoOnly<IAiKeyRepository>(
   AI_KEY_TABLE_NAME,
   async () => (await import('./mongoose/AiKey.js')).AiKeyRepository,
+);
+
+export const getTutorUsageRepository = mongoOnly<ITutorUsageRepository>(
+  TUTOR_USAGE_TABLE_NAME,
+  async () => (await import('./mongoose/TutorUsage.js')).TutorUsageRepository,
 );
 
 export const getNotabilityLinkRepository = mongoOnly<INotabilityLinkRepository>(

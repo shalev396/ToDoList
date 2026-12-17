@@ -5,6 +5,7 @@ import { Check, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNotability, useNotabilityNotes } from '@/api/queries/whiteboards';
 import { attachNotabilityNote, removeDocument } from '@/api/services/whiteboardService';
+import { importFile } from '@/features/whiteboards/importPdf';
 import { FormError } from '@/components/auth/auth-ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -91,7 +92,16 @@ function Search({ workspaceId, boardId, onChange }: BoardIds & { onChange: () =>
   const add = async (note: NotabilityNote) => {
     setAdding(note.id);
     try {
-      await attachNotabilityNote(workspaceId, boardId, note);
+      const addedNote = await attachNotabilityNote(workspaceId, boardId, note);
+      for (const file of addedNote.files ?? []) {
+        const bytes = Uint8Array.from(atob(file.base64), (char) => char.charCodeAt(0));
+        await importFile(
+          workspaceId,
+          boardId,
+          new File([bytes], file.name, { type: file.mime }),
+          () => undefined,
+        );
+      }
       setAdded((before) => [...before, note.id]);
       onChange();
     } catch {
@@ -120,19 +130,15 @@ function Search({ workspaceId, boardId, onChange }: BoardIds & { onChange: () =>
             setText(event.target.value);
           }}
         />
-        <Button type="submit" disabled={text.trim() === ''}>
-          {t('whiteboards.notability.find')}
-        </Button>
+        <Button type="submit">{t('whiteboards.notability.find')}</Button>
       </form>
-      {query === '' ? null : (
-        <Found
-          workspaceId={workspaceId}
-          query={query}
-          added={added}
-          adding={adding}
-          onAdd={(note) => void add(note)}
-        />
-      )}
+      <Found
+        workspaceId={workspaceId}
+        query={query}
+        added={added}
+        adding={adding}
+        onAdd={(note) => void add(note)}
+      />
     </>
   );
 }

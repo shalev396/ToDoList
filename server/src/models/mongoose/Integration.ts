@@ -211,7 +211,7 @@ export const IntegrationRepository: IIntegrationRepository = {
     const doc = await IntegrationMongoModel.findOneAndUpdate(
       { _id: id, workspaceId, deletedAt: null },
       { $set: setFields(patch, PATCH_KEYS) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<IntegrationFields>();
     return doc ? toIntegrationData(doc) : null;
   },
@@ -242,7 +242,7 @@ export const IntegrationRepository: IIntegrationRepository = {
         accountId: { $regex: `^${PENDING_ACCOUNT_PREFIX}` },
       },
       { $set: { accountId } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<IntegrationFields>();
     return doc ? toIntegrationData(doc) : null;
   },
@@ -287,7 +287,7 @@ export const IntegrationRepository: IIntegrationRepository = {
     const doc = await IntegrationMongoModel.findOneAndUpdate(
       live,
       { $set: setFields(result, ['lastSyncAt', 'lastError']) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<IntegrationFields>();
     return doc ? toIntegrationData(doc) : null;
   },

@@ -14,6 +14,9 @@ export function useTutor(
   store: BoardStore,
   /** The first thing a turn draws, so the board can show it. */
   onFirstShape: (pageId: string, shape: Shape) => void,
+  style: 'text' | 'visual',
+  /** A page the turn added, so it can be shown before the next reload. */
+  onPage: (pageId: string) => void,
 ) {
   const [messages, setMessages] = useState<readonly TutorMessage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -78,6 +81,8 @@ export function useTutor(
         drawn = true;
       } else if (event.type === 'erase') {
         store.forget(event.ids);
+      } else if (event.type === 'page') {
+        onPage(event.pageId);
       } else if (event.type === 'error') {
         change({ error: event.code });
       } else {
@@ -93,7 +98,15 @@ export function useTutor(
           : { picture },
         store.flush(),
       ]);
-      const body = { action, prompt, pageId: page.id, history, about: about.current, ...seen };
+      const body = {
+        action,
+        prompt,
+        pageId: page.id,
+        history,
+        about: about.current,
+        style,
+        ...seen,
+      };
       if (prompt !== '') {
         about.current = prompt;
       }

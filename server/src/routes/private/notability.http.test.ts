@@ -189,20 +189,65 @@ describe('Notability', () => {
 
 describe('reading its answers', () => {
   it('never picks a tool that changes something or needs more than it is given', async () => {
-    const { readTool, searchTool, textIn } = await import('../../classes/notability/notes.js');
+    const { argumentsFor, readTool, searchTool, textIn } =
+      await import('../../classes/notability/notes.js');
     assert.equal(
       readTool([{ name: 'delete_note', inputSchema: { properties: { id: {} } } }]),
       null,
     );
+    const withFolder = searchTool([
+      {
+        name: 'search_notes',
+        inputSchema: { properties: { query: {}, folder: {} }, required: ['query', 'folder'] },
+      },
+    ]);
+    assert.ok(withFolder !== null);
+    assert.deepEqual(argumentsFor(withFolder, 'limits'), { query: 'limits', folder: '' });
     assert.equal(
       searchTool([
         {
-          name: 'search_notes',
-          inputSchema: { properties: { query: {}, folder: {} }, required: ['query', 'folder'] },
+          name: 'search',
+          inputSchema: {
+            properties: { query: {}, workspace: {} },
+            required: ['query', 'workspace'],
+          },
         },
       ]),
       null,
     );
     assert.equal(textIn({ text: ' plain ', data: undefined }), 'plain');
+  });
+
+  it('calls the published read tools, and fills a page size it understands', async () => {
+    const { argumentsFor, listTool, readTool, searchTool } =
+      await import('../../classes/notability/notes.js');
+    const search = searchTool([
+      {
+        name: 'search',
+        inputSchema: { properties: { query: {}, limit: {} }, required: ['query', 'limit'] },
+      },
+    ]);
+    assert.ok(search !== null);
+    assert.deepEqual(argumentsFor(search, 'limits'), { query: 'limits', limit: 30 });
+    assert.equal(
+      listTool([{ name: 'list_notes', inputSchema: { properties: { limit: {} } } }])?.name,
+      'list_notes',
+    );
+    assert.equal(
+      readTool([
+        { name: 'read_note', inputSchema: { properties: { note_id: {} }, required: ['note_id'] } },
+      ])?.argument,
+      'note_id',
+    );
+  });
+
+  it('keeps a folder with the title, and a partial name still matches', async () => {
+    const { matching, notesIn } = await import('../../classes/notability/notes.js');
+    const notes = notesIn({
+      notes: [{ id: 'n1', title: 'Midterm', folder: 'Calculus' }],
+    });
+    assert.deepEqual(notes, [{ id: 'n1', title: 'Midterm', detail: 'Calculus' }]);
+    assert.deepEqual(matching(notes, 'calc'), notes);
+    assert.deepEqual(matching(notes, 'other'), []);
   });
 });
