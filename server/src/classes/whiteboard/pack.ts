@@ -86,7 +86,7 @@ export function translate(shape: DrawShape, dx: number, dy: number): DrawShape {
 const moved = (shape: DrawShape, dy: number): DrawShape => translate(shape, 0, dy);
 
 /** A formula is taller than `size × 1.8`, and a line of writing a little taller than the guess. */
-function footprint(shape: DrawShape): Box {
+export function footprint(shape: DrawShape): Box {
   const box = shapeBox(shape);
   if (shape.op === 'math') return { ...box, h: Math.max(box.h, shape.size * 2.6), w: box.w * 1.15 };
   if (shape.op === 'write') return { ...box, h: box.h * 1.2, w: box.w * 1.1 };
@@ -122,9 +122,50 @@ export function settle(
   return { shape: onto, overflow: box.y + box.h > bandBottom };
 }
 
-/** The top of the band that still has room, or the page top when the page is shorter than one. */
-export function bandTopFor(occupied: readonly Box[], pageHeight: number): number {
+/**
+ * The top of the band that still has room under what is drawn. Null when the page has nowhere
+ * left: the old choice, the bottom band, put the next step back on top of the page.
+ */
+export function bandTopFor(occupied: readonly Box[], pageHeight: number): number | null {
   const bottom = occupied.reduce((y, box) => Math.max(y, box.y + box.h), 0);
-  const top = Math.ceil(bottom / BAND_HEIGHT) * BAND_HEIGHT;
-  return top + BAND_HEIGHT <= pageHeight ? top : Math.max(0, pageHeight - BAND_HEIGHT);
+  const start = Math.floor(bottom / BAND_HEIGHT) * BAND_HEIGHT;
+  if (bottom + 160 <= Math.min(pageHeight, start + BAND_HEIGHT)) return start;
+  const next = start + BAND_HEIGHT;
+  return next + 160 <= pageHeight ? next : null;
+}
+
+/**
+ * Moves a whole step down until it clears `occupied` and stays on the page. A figure's shapes
+ * move together, so a label is not left sitting on its graph. `freshPage` means it did not fit:
+ * the shapes are then at the top of the next page.
+ */
+export function placeGroup(
+  shapes: readonly DrawShape[],
+  occupied: readonly Box[],
+  pageHeight: number,
+): { shapes: DrawShape[]; freshPage: boolean } {
+  const boxesOf = (list: readonly DrawShape[]): Box[] => list.map((shape) => footprint(shape));
+  const hits = (boxes: readonly Box[]): boolean =>
+    boxes.some((box) => occupied.some((other) => overlaps(box, other)));
+  const past = (boxes: readonly Box[]): boolean =>
+    boxes.some((box) => box.y + box.h > pageHeight - MARGIN);
+  let group = [...shapes];
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    let dy = 0;
+    for (const box of boxesOf(group)) {
+      for (const other of occupied) {
+        if (!overlaps(box, other)) continue;
+        dy = Math.max(dy, other.y + other.h + GAP - box.y);
+      }
+    }
+    if (dy <= 0) break;
+    group = group.map((shape) => translate(shape, 0, dy));
+  }
+  const boxes = boxesOf(group);
+  if (!hits(boxes) && !past(boxes)) return { shapes: group, freshPage: false };
+  const top = Math.min(...boxes.map((box) => box.y));
+  return {
+    shapes: group.map((shape) => translate(shape, 0, MARGIN - top)),
+    freshPage: true,
+  };
 }

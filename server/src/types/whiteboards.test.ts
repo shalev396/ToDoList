@@ -31,6 +31,22 @@ describe('shapeBox', () => {
   });
 });
 
+describe('writeBox', () => {
+  it('wraps a long line so the next shape starts under it', () => {
+    const box = shapeBox({
+      op: 'write',
+      id: 'w',
+      x: 80,
+      y: 40,
+      text: 'פרמה: קיצון ← שיפוע אפס. המשוואה הגנרית אם יש אופקי בנקודה יש שיא או שפל, וגם עוד מילים',
+      size: 36,
+      color: 'ink',
+    });
+    assert.ok(box.w <= 1600 - 80 - 40);
+    assert.ok(box.h > 36 * 2);
+  });
+});
+
 describe('fitInBlock', () => {
   it('refuses a path that leaves the block by a single-number command', () => {
     const block = { x: 50, y: 50, w: 550, h: 500 };

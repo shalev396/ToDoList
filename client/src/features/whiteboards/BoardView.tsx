@@ -348,7 +348,10 @@ export function BoardView({
     if (page !== undefined && page.id !== current) {
       setCurrent(page.id);
     }
-    if (element.scrollTop + element.clientHeight > element.scrollHeight - 120) {
+    const fromEnd = element.scrollHeight - element.scrollTop - element.clientHeight;
+    if (fromEnd > 480) {
+      extendArmed.current = true;
+    } else if (fromEnd < 120) {
       extend();
     }
   };
@@ -366,10 +369,13 @@ export function BoardView({
     }
   };
   const growing = useRef(false);
+  /** One new page per visit to the bottom. Staying there used to add a page on every scroll. */
+  const extendArmed = useRef(true);
   const extend = useCallback(() => {
-    if (growing.current || board.pages.length >= 200) {
+    if (growing.current || !extendArmed.current || board.pages.length >= 200) {
       return;
     }
+    extendArmed.current = false;
     growing.current = true;
     void addPage(workspaceId, board.id)
       .then(reload)
@@ -378,27 +384,28 @@ export function BoardView({
       });
   }, [workspaceId, board.id, board.pages.length, reload]);
   const onPage = useCallback(
-    (pageId: string) => {
+    (pageId: string, after?: string) => {
       queryClient.setQueryData<WhiteboardDetail>(
         queryKeys.whiteboard(workspaceId, board.id),
         (currentBoard) => {
           if (currentBoard === undefined || currentBoard.pages.some((page) => page.id === pageId)) {
             return currentBoard;
           }
-          const order = (currentBoard.pages.at(-1)?.order ?? 0) + 1;
+          const followed = currentBoard.pages.findIndex((page) => page.id === after);
+          const at = followed === -1 ? currentBoard.pages.length : followed + 1;
+          const previous = currentBoard.pages[at - 1];
+          const order = (previous?.order ?? 0) + 1;
+          const page = {
+            id: pageId,
+            order,
+            width: PAGE_WIDTH,
+            height: PAGE_HEIGHT,
+            backgroundUrl: null,
+          };
           return {
             ...currentBoard,
             pageCount: currentBoard.pageCount + 1,
-            pages: [
-              ...currentBoard.pages,
-              {
-                id: pageId,
-                order,
-                width: PAGE_WIDTH,
-                height: PAGE_HEIGHT,
-                backgroundUrl: null,
-              },
-            ],
+            pages: [...currentBoard.pages.slice(0, at), page, ...currentBoard.pages.slice(at)],
           };
         },
       );
@@ -521,9 +528,15 @@ export function BoardView({
   const addFile = async (file: File) => {
     setProgress({ done: 0, of: 0 });
     try {
-      await importFile(workspaceId, board.id, file, (done, of) => {
-        setProgress({ done, of });
-      });
+      await importFile(
+        workspaceId,
+        board.id,
+        file,
+        (done, of) => {
+          setProgress({ done, of });
+        },
+        current === '' ? undefined : current,
+      );
       toast.success(t('whiteboards.import.done'));
       reload();
     } catch (error) {

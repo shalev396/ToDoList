@@ -61,7 +61,7 @@ const ROOM_MIN = 80;
 
 /**
  * The empty bands to write in, [from y, to y]: as the browser saw the page (print and handwriting
- * too), less the boxes of what is on it, which the picture may miss (a formula); else all that is
+ * too), less the box of everything already on it (a picture can miss the ink); else all that is
  * below everything.
  */
 export function roomOn(
@@ -73,11 +73,12 @@ export function roomOn(
     const from = freeFrom(placed);
     return height - from >= ROOM_MIN ? [[from, height - 40]] : [];
   }
-  const formulas = placed.filter(({ op }) => op === 'math').map(({ box }) => box);
+  // Every shape, not only a formula: a picture that missed the ink would call the page empty.
+  const taken = placed.map(({ box }) => box);
   return seen
     .flatMap(([from, to]) => {
       let bands: [number, number][] = [[from, Math.min(to, height)]];
-      for (const { y, h } of formulas) {
+      for (const { y, h } of taken) {
         bands = bands.flatMap(([a, b]): [number, number][] =>
           y + h < a || y > b
             ? [[a, b]]

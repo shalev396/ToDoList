@@ -53,7 +53,11 @@ export type TutorEvent =
   | { type: 'shape'; pageId: string; shape: DrawShape }
   | { type: 'erase'; ids: string[] }
   /** A blank page the turn added so the answer could continue. */
-  | { type: 'page'; pageId: string }
+  | {
+      type: 'page';
+      pageId: string;
+      /** Insert it after this page. Absent: it is the last page. */ after?: string;
+    }
   | { type: 'error'; code: TutorErrorCode }
   | {
       type: 'done';

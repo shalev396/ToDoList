@@ -20,7 +20,7 @@ import {
   touches,
   type Point,
 } from '@/features/whiteboards/geometry';
-import { ArrowHeads, FormulaView, ShapeView } from '@/features/whiteboards/ShapeView';
+import { ArrowHeads, FormulaView, ShapeView, WritingView } from '@/features/whiteboards/ShapeView';
 import { cn } from '@/lib/utils';
 import { NO_PRESSURE, strokePath } from '@/features/whiteboards/strokePath';
 import {
@@ -107,14 +107,18 @@ export const PageShapes = memo(function PageShapes({
         aria-hidden="true"
       >
         <ArrowHeads prefix={arrows} />
-        {shown.map(({ author, shape }) =>
-          shape.op === 'math' ? null : (
-            <ShapeView key={shape.id} shape={shape} arrows={arrows} hand={author === 'ai'} />
+        {shown.map(({ shape }) =>
+          shape.op === 'math' || shape.op === 'write' ? null : (
+            <ShapeView key={shape.id} shape={shape} arrows={arrows} />
           ),
         )}
       </svg>
-      {shown.map(({ shape }) =>
-        shape.op === 'math' ? <FormulaView key={shape.id} shape={shape} /> : null,
+      {shown.map(({ author, shape }) =>
+        shape.op === 'math' ? (
+          <FormulaView key={shape.id} shape={shape} />
+        ) : shape.op === 'write' ? (
+          <WritingView key={shape.id} shape={shape} hand={author === 'ai'} />
+        ) : null,
       )}
     </>
   );
@@ -577,7 +581,7 @@ export const BoardPage = memo(function BoardPage({
       data-page-id={page.id}
       role="group"
       aria-label={t('whiteboards.pageNumber', { number })}
-      className="relative mx-auto bg-(--board-paper) shadow-sm ring-1 ring-foreground/10 [contain:layout_paint] [content-visibility:auto]"
+      className="relative mx-auto overflow-hidden bg-(--board-paper) shadow-sm ring-1 ring-foreground/10 [contain:layout_paint] [content-visibility:auto]"
       style={{
         width: 'calc(1600px * var(--board-scale))',
         height: `calc(${String(page.height)}px * var(--board-scale))`,
@@ -625,7 +629,7 @@ export const BoardPage = memo(function BoardPage({
           aria-hidden="true"
         >
           <path ref={livePath} d="" />
-          {preview === null || preview.op === 'math' ? null : (
+          {preview === null || preview.op === 'math' || preview.op === 'write' ? null : (
             <ShapeView shape={preview} arrows="none" />
           )}
           {selectionBox === null ? null : (

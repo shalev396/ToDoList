@@ -4,7 +4,7 @@ import 'katex/dist/katex.min.css';
 import { INK, type BoardColour } from '@/features/whiteboards/colours';
 import { isRtl } from '@/features/whiteboards/direction';
 import { strokePath } from '@/features/whiteboards/strokePath';
-import { BOARD_COLOURS, type Shape } from '@api-types/whiteboards';
+import { BOARD_COLOURS, PAGE_WIDTH, type Shape } from '@api-types/whiteboards';
 
 const TINT = 0.14;
 
@@ -31,6 +31,47 @@ export function ArrowHeads({ prefix }: { prefix: string }) {
 }
 
 type Formula = Extract<Shape, { op: 'math' }>;
+type Writing = Extract<Shape, { op: 'write' }>;
+
+/**
+ * Writing as HTML. SVG text on iPad draws Hebrew in the wrong order and toward the left of x,
+ * so a note landed on the figure beside it. x stays the left edge in both directions.
+ */
+export const WritingView = memo(function WritingView({
+  shape,
+  hand = false,
+}: {
+  shape: Writing;
+  hand?: boolean;
+}) {
+  return (
+    <div
+      data-writing=""
+      data-writing-id={shape.id}
+      data-x={shape.x}
+      data-y={shape.y}
+      data-size={shape.size}
+      data-color={shape.color}
+      data-hand={hand ? 'true' : 'false'}
+      dir={isRtl(shape.text) ? 'rtl' : 'ltr'}
+      className="pointer-events-none absolute whitespace-pre-wrap"
+      style={{
+        left: shape.x,
+        top: shape.y,
+        maxWidth: Math.max(80, PAGE_WIDTH - shape.x - 40),
+        fontSize: shape.size,
+        lineHeight: 1.35,
+        color: INK[shape.color],
+        textAlign: shape.anchor === 'middle' ? 'center' : 'start',
+        transform: shape.anchor === 'middle' ? 'translateX(-50%)' : undefined,
+        fontFamily: hand ? 'Caveat, "IBM Plex Sans Hebrew", cursive' : 'inherit',
+        textDecoration: shape.underline === true ? 'underline' : undefined,
+      }}
+    >
+      {shape.text}
+    </div>
+  );
+});
 
 /** A formula, as HTML over the drawing. KaTeX runs untrusted: no links, no HTML of its own. */
 export const FormulaView = memo(function FormulaView({ shape }: { shape: Formula }) {
@@ -66,13 +107,10 @@ const marker = (prefix: string, colour: BoardColour): string => `url(#${prefix}-
 export const ShapeView = memo(function ShapeView({
   shape,
   arrows,
-  hand = false,
 }: {
-  shape: Exclude<Shape, Formula>;
+  shape: Exclude<Shape, Formula | Writing>;
   /** The prefix of this page's ArrowHeads. */
   arrows: string;
-  /** The tutor's writing, in a face we ship. The student's own text stays the page face. */
-  hand?: boolean;
 }) {
   const colour = INK[shape.color];
   const outline = {
@@ -98,27 +136,6 @@ export const ShapeView = memo(function ShapeView({
           {...(shape.tool === 'highlighter' ? { fillOpacity: 0.3 } : {})}
         />
       );
-    case 'write': {
-      const rtl = isRtl(shape.text);
-      // x is the text's left edge in both directions: for right-to-left text that is its end.
-      const anchor = shape.anchor === 'middle' ? 'middle' : rtl ? 'end' : 'start';
-      return (
-        <text
-          direction={rtl ? 'rtl' : 'ltr'}
-          textAnchor={anchor}
-          fontSize={shape.size}
-          fill={colour}
-          fontFamily={hand ? 'Caveat, "IBM Plex Sans Hebrew", cursive' : 'inherit'}
-          textDecoration={shape.underline === true ? 'underline' : undefined}
-        >
-          {shape.text.split('\n').map((line, i) => (
-            <tspan key={i} x={shape.x} y={shape.y + shape.size * (0.98 + i * 1.3)}>
-              {line}
-            </tspan>
-          ))}
-        </text>
-      );
-    }
     case 'line':
       return (
         <line

@@ -42,6 +42,8 @@ export const PictureUploadsBody = z.strictObject({
 
 export const ImportPdfBody = z.strictObject({
   title: Title,
+  /** The page this document follows. Absent: it goes at the end. */
+  after: z.string().min(1).max(100).optional(),
   pages: z
     .array(
       z.strictObject({
