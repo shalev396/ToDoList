@@ -19,25 +19,25 @@ export interface ToolUse {
 
 const CHANGES = /create|update|delete|write|edit|move|rename|add|remove|upload|share/i;
 
-/** An argument that limits a list to one folder or one workspace. */
-const PLACE =
-  /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path|workspace|workspace_?id|space|space_?id)$/i;
-
 /** A list of notes inside a workspace or a folder. The container itself is not one of them. */
 const CHILD_LIST = /^(?:notes|items|children|results|documents|library|contents)$/i;
+
+/** A folder filter. Empty means the whole library. A workspace id is not one of these. */
+const FOLDER =
+  /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path)$/i;
 
 /** A required argument we may fill without being told it. Anything else means we cannot call. */
 function defaultFor(key: string): string | number | null {
   if (/^(?:limit|count|page_?size|max|top)$/i.test(key)) return 30;
   if (/^(?:cursor|offset|page|skip)$/i.test(key)) return 0;
-  // A folder or a workspace is a filter. Empty means the whole library; refusing the tool finds nothing.
-  if (PLACE.test(key)) return '';
+  // Empty is every folder. A required workspace is an id we were not given, so that tool is skipped.
+  if (FOLDER.test(key)) return '';
   return null;
 }
 
 /**
- * The best tool whose name fits. A required argument we cannot fill (a folder, a workspace) is a
- * reason to leave the tool, so a call never sends a guess. Known page-size arguments are filled.
+ * The best tool whose name fits. A required argument we cannot fill, such as a workspace id, is a
+ * reason to leave the tool, so a call never sends a guess. A folder may be empty. A page size is filled.
  */
 function pick(
   tools: readonly NotabilityTool[],
@@ -65,7 +65,7 @@ function pick(
       if (!missing) {
         const cursor =
           props.find((key) => /^(?:cursor|page_?token|next_?cursor|offset|skip)$/i.test(key)) ?? '';
-        const folder = props.find((key) => PLACE.test(key)) ?? '';
+        const folder = props.find((key) => FOLDER.test(key)) ?? '';
         return { name: tool.name, argument: chosen, extras, cursor, folder };
       }
     }
