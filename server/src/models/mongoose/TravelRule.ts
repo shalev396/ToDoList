@@ -101,7 +101,7 @@ export const TravelRuleRepository: ITravelRuleRepository = {
     const doc = await TravelRuleMongoModel.findOneAndUpdate(
       { _id: id, workspaceId, ownerUserId },
       { $set: setFields(patch, PATCH_KEYS) },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<TravelRuleFields>();
     return doc ? toTravelRuleData(doc) : null;
   },

@@ -105,11 +105,12 @@ export class Edge extends Construct {
         ],
       },
       additionalBehaviors: {
-        // Before /api/*: the first match wins. A minute of silence ends it; a turn is never that quiet.
+        // Before /api/*: the first match wins. A full answer is several steps, so the read waits
+        // as long as the stream Lambda (120s). A quota that caps this at 60 still ends the turn then.
         '/api/stream/*': {
           ...apiBehavior,
           origin: new origins.RestApiOrigin(props.streamApi, {
-            readTimeout: Duration.seconds(60),
+            readTimeout: Duration.seconds(120),
           }),
         },
         '/api/*': apiBehavior,

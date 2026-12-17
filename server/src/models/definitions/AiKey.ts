@@ -8,6 +8,8 @@ export interface AiKeyData {
   /** What the member calls it. */
   name: string;
   model: string;
+  /** How hard that model is asked to think. */
+  effort: string;
   lastUsedAt: Date | null;
 }
 
@@ -24,7 +26,11 @@ export interface IAiKeyRepository {
     workspaceId: string,
     input: Omit<AiKeyData, 'lastUsedAt' | 'workspaceId'> & { enc: CredentialEnvelope },
   ): Promise<void>;
-  setModel(workspaceId: string, ownerUserId: string, model: string): Promise<boolean>;
+  setChoice(
+    workspaceId: string,
+    ownerUserId: string,
+    choice: { model?: string; effort?: string },
+  ): Promise<boolean>;
   touch(workspaceId: string, ownerUserId: string, at: Date): Promise<void>;
   delete(workspaceId: string, ownerUserId: string): Promise<boolean>;
   deleteForWorkspace(workspaceId: string): Promise<void>;

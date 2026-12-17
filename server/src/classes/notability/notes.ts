@@ -7,32 +7,71 @@ import type { NotabilityTool, ToolResult } from './notabilityApi.js';
 
 export interface ToolUse {
   name: string;
-  /** The argument that takes the question, or the note's id. */
+  /** The argument that takes the question, or the note's id. Empty when the tool needs none. */
   argument: string;
+  /** Required arguments we know a safe value for, such as a page size. */
+  extras: Record<string, string | number>;
+  /** A cursor argument the tool publishes. Empty when a list is one page. */
+  cursor: string;
 }
 
 const CHANGES = /create|update|delete|write|edit|move|rename|add|remove|upload|share/i;
 
-/** The best tool whose name fits and which needs that one argument and nothing else. */
+/** A required argument we may fill without being told it. Anything else means we cannot call. */
+function defaultFor(key: string): string | number | null {
+  if (/^(?:limit|count|page_?size|max|top)$/i.test(key)) return 30;
+  if (/^(?:cursor|offset|page|skip)$/i.test(key)) return 0;
+  // A folder is a filter. Empty means the whole library; refusing the tool finds nothing.
+  if (
+    /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path)$/i.test(
+      key,
+    )
+  ) {
+    return '';
+  }
+  return null;
+}
+
+/**
+ * The best tool whose name fits. A required argument we cannot fill (a folder, a workspace) is a
+ * reason to leave the tool, so a call never sends a guess. Known page-size arguments are filled.
+ */
 function pick(
   tools: readonly NotabilityTool[],
   names: readonly RegExp[],
-  argument: RegExp,
+  argument: RegExp | null,
 ): ToolUse | null {
   for (const name of names) {
     for (const tool of tools) {
       if (!name.test(tool.name) || CHANGES.test(tool.name)) continue;
-      const takes = Object.keys(tool.inputSchema?.properties ?? {}).filter((key) =>
-        argument.test(key),
-      );
+      const props = Object.keys(tool.inputSchema?.properties ?? {});
       const required = tool.inputSchema?.required ?? [];
-      const chosen = takes.find((key) => required.includes(key)) ?? takes[0];
-      if (chosen !== undefined && required.every((key) => key === chosen)) {
-        return { name: tool.name, argument: chosen };
+      const chosen =
+        argument === null
+          ? ''
+          : (required.find((key) => argument.test(key)) ?? props.find((key) => argument.test(key)));
+      if (chosen === undefined) continue;
+      const extras: Record<string, string | number> = {};
+      const missing = required.some((key) => {
+        if (key === chosen) return false;
+        const value = defaultFor(key);
+        if (value === null) return true;
+        extras[key] = value;
+        return false;
+      });
+      if (!missing) {
+        const cursor =
+          props.find((key) => /^(?:cursor|page_?token|next_?cursor)$/i.test(key)) ?? '';
+        return { name: tool.name, argument: chosen, extras, cursor };
       }
     }
   }
   return null;
+}
+
+/** What a call sends: the one argument, plus the extras the tool requires. */
+export function argumentsFor(tool: ToolUse, value: string): Record<string, string | number> {
+  return tool.argument === '' ? tool.extras : { [tool.argument]: value, ...tool.extras };
 }
 
 const ID = /^(?:note|document|doc|file|item)?_?(?:id|uuid)$/i;
@@ -44,8 +83,25 @@ export const searchTool = (tools: readonly NotabilityTool[]): ToolUse | null =>
     /^(?:query|q|text|search|keyword)/i,
   );
 
+export const listTool = (tools: readonly NotabilityTool[]): ToolUse | null =>
+  pick(
+    tools.filter(({ name }) => !/attach|transcript|search/i.test(name)),
+    [/^list_notes$/i, /list.*note|note.*list/i, /^list$/i],
+    null,
+  );
+
 export const transcriptTool = (tools: readonly NotabilityTool[]): ToolUse | null =>
-  pick(tools, [/transcript/i], ID);
+  pick(tools, [/^read_transcript$/i, /transcript/i], ID);
+
+export const attachmentsTool = (tools: readonly NotabilityTool[]): ToolUse | null =>
+  pick(
+    tools.filter(({ name }) => !/fetch|download|get_attach/i.test(name)),
+    [/^list_attachments$/i, /list.*attach|attach.*list/i],
+    ID,
+  );
+
+export const fetchAttachmentTool = (tools: readonly NotabilityTool[]): ToolUse | null =>
+  pick(tools, [/^fetch_attachment$/i, /fetch.*attach|attach.*fetch|download/i], /id$/i);
 
 export const readTool = (tools: readonly NotabilityTool[]): ToolUse | null =>
   pick(
@@ -76,10 +132,25 @@ export function notesIn(data: unknown, depth = 0): NotabilityNote[] {
       if (!isRecord(row)) return [];
       const id = textAt(row, ['id', 'noteId', 'note_id', 'uuid', 'documentId', 'document_id']);
       const title = textAt(row, ['title', 'name', 'noteTitle', 'note_title', 'noteName']);
-      if (id === null || title === null || id.length > 300 || seen.has(id)) return [];
+      if (id === null || title === null || id.length > 300 || seen.has(id)) {
+        return notesIn(row, depth + 1);
+      }
       seen.add(id);
-      const detail = textAt(row, ['snippet', 'excerpt', 'preview', 'updatedAt', 'updated_at']);
-      return [{ id, title: title.slice(0, 200), detail: detail?.slice(0, 200) ?? null }];
+      const place = textAt(row, [
+        'folder',
+        'folderName',
+        'folder_name',
+        'folderPath',
+        'folder_path',
+        'path',
+        'subject',
+        'notebook',
+      ]);
+      const preview = textAt(row, ['snippet', 'excerpt', 'preview', 'updatedAt', 'updated_at']);
+      const detail = [place, preview].filter((part) => part !== null).join(' · ');
+      return [
+        { id, title: title.slice(0, 200), detail: detail === '' ? null : detail.slice(0, 200) },
+      ];
     });
   }
   if (!isRecord(data) || depth > 3) return [];
@@ -90,10 +161,25 @@ export function notesIn(data: unknown, depth = 0): NotabilityNote[] {
   return [];
 }
 
+/** The next page, when the answer names one. */
+export function pageCursor(data: unknown): string | null {
+  if (!isRecord(data)) return null;
+  return textAt(data, ['nextCursor', 'next_cursor', 'next', 'cursor']);
+}
+
+/** Notes whose title or folder contains the question. An empty question is the whole list. */
+export function matching(notes: readonly NotabilityNote[], query: string): NotabilityNote[] {
+  const needle = query.trim().toLowerCase();
+  if (needle === '') return [...notes];
+  return notes.filter((note) =>
+    `${note.title}\n${note.detail ?? ''}`.toLowerCase().includes(needle),
+  );
+}
+
 const NOT_TEXT = /id$|url|uri|date|time|_at$|At$|^type$|colou?r|mime/i;
 
 /** What a note says: its text fields in order, or the answer as it came when it is plain text. */
-export function textIn({ text, data }: ToolResult): string {
+export function textIn({ text, data }: Pick<ToolResult, 'text' | 'data'>): string {
   const lines: string[] = [];
   const walk = (value: unknown): void => {
     if (typeof value === 'string') {
@@ -105,4 +191,48 @@ export function textIn({ text, data }: ToolResult): string {
   };
   walk(data);
   return lines.length > 0 ? lines.join('\n') : text.trim();
+}
+
+export interface NoteFile {
+  name: string;
+  mime: string;
+  /** Base64, or an https URL when that is all the answer gave. */
+  body: string;
+  kind: 'base64' | 'url';
+}
+
+const FILE_MIME = /^image\/(?:png|jpeg|webp)$|^application\/pdf$/;
+
+function fileOf(row: Record<string, unknown>): NoteFile | null {
+  const mime = textAt(row, ['mime', 'mimeType', 'mime_type', 'contentType', 'content_type']);
+  const name = textAt(row, ['name', 'filename', 'file_name', 'title']) ?? 'attachment';
+  const encoded = textAt(row, ['data', 'base64', 'blob', 'content']);
+  const url = textAt(row, ['url', 'downloadUrl', 'download_url', 'href']);
+  if (mime === null || !FILE_MIME.test(mime)) return null;
+  if (encoded !== null && encoded.length > 40 && !encoded.startsWith('http')) {
+    return { name, mime, body: encoded, kind: 'base64' };
+  }
+  if (url?.startsWith('https://') === true) return { name, mime, body: url, kind: 'url' };
+  return null;
+}
+
+/** Ids of files in a list, so each can be fetched. A note's own id is not one of these. */
+export function attachmentIds(data: unknown, depth = 0): string[] {
+  if (Array.isArray(data)) return data.flatMap((row) => attachmentIds(row, depth + 1));
+  if (!isRecord(data) || depth > 5) return [];
+  const id = textAt(data, ['id', 'attachmentId', 'attachment_id', 'fileId', 'file_id']);
+  const looks =
+    textAt(data, ['mime', 'mimeType', 'mime_type', 'filename', 'file_name']) !== null ||
+    /attach|file|pdf|image/i.test(typeof data['type'] === 'string' ? data['type'] : '');
+  const nested = Object.values(data).flatMap((value) => attachmentIds(value, depth + 1));
+  return id !== null && looks && id.length <= 300 ? [id, ...nested] : nested;
+}
+
+/** Pictures and PDFs wherever an attachment answer keeps them. */
+export function filesIn(data: unknown, depth = 0): NoteFile[] {
+  if (Array.isArray(data)) return data.flatMap((row) => filesIn(row, depth + 1));
+  if (!isRecord(data) || depth > 5) return [];
+  const file = fileOf(data);
+  const nested = Object.values(data).flatMap((value) => filesIn(value, depth + 1));
+  return file === null ? nested : [file, ...nested];
 }

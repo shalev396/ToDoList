@@ -6,6 +6,7 @@ import { baseURL } from '@/api/instance';
 import { getAiKey } from '@/api/services/whiteboardService';
 import { selectIdToken } from '@/store/userSlice';
 import type { TutorAction, TutorEvent } from '@api-types/ai';
+import type { Box } from '@api-types/whiteboards';
 
 export interface TutorAsk {
   action: TutorAction;
@@ -13,6 +14,8 @@ export interface TutorAsk {
   pageId: string;
   picture?: string;
   room?: [number, number][];
+  boxes?: Box[];
+  style?: 'text' | 'visual';
   history: { role: 'user' | 'assistant'; text: string }[];
 }
 

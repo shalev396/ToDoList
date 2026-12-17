@@ -63,6 +63,7 @@ async function registerModels(): Promise<void> {
   await import('../../models/mongoose/TravelProfile.js');
   await import('../../models/mongoose/Whiteboard.js');
   await import('../../models/mongoose/AiKey.js');
+  await import('../../models/mongoose/TutorUsage.js');
   await import('../../models/mongoose/NotabilityLink.js');
 }
 

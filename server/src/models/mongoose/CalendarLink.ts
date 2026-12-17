@@ -121,7 +121,7 @@ export const CalendarLinkRepository: ICalendarLinkRepository = {
         },
         $setOnInsert: { _id: randomUUID() },
       },
-      { upsert: true, new: true, runValidators: true },
+      { upsert: true, returnDocument: 'after', runValidators: true },
     ).lean<CalendarLinkFields>();
     return toCalendarLinkData(doc);
   },
@@ -192,7 +192,7 @@ export const CalendarLinkRepository: ICalendarLinkRepository = {
         ...(calendarId === undefined ? {} : { calendarId }),
       },
       { $set: { tombstonedAt: new Date(), deletedBy, deleteAnsweredAt: null, lastSweptAt: null } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<CalendarLinkFields>();
     return doc ? toCalendarLinkData(doc) : null;
   },
@@ -315,7 +315,7 @@ export const CalendarLinkRepository: ICalendarLinkRepository = {
         deleteAnsweredAt: { $type: 'null' },
       },
       { $set: { tombstonedAt: null, deletedBy: null, deleteAnsweredAt: null, lastSweptAt: null } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<CalendarLinkFields>();
     return doc ? toCalendarLinkData(doc) : null;
   },

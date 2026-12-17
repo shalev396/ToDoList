@@ -143,7 +143,7 @@ export const CredentialRepository: ICredentialRepository = {
     const doc = await CredentialMongoModel.findOneAndUpdate(
       { workspaceId, integrationId },
       sealedUpdate(input, randomUUID()),
-      { upsert: true, new: true, runValidators: true },
+      { upsert: true, returnDocument: 'after', runValidators: true },
     ).lean<CredentialMetaFields>();
     return toCredentialMeta(doc);
   },

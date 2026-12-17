@@ -114,7 +114,7 @@ export const McpAuthRequestRepository: IMcpAuthRequestRepository = {
           expiresAt: input.expiresAt,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<McpAuthRequestFields>();
     return doc === null ? null : toData(doc);
   },

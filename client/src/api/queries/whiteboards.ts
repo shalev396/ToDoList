@@ -12,9 +12,9 @@ import {
   removeNotability,
   saveAiKey,
   searchNotability,
-  setAiModel,
+  setAiChoice,
 } from '@/api/services/whiteboardService';
-import type { AiKeyStatus, TutorModel } from '@api-types/ai';
+import type { AiKeyStatus, ReasoningEffort, TutorModel } from '@api-types/ai';
 
 export function useWhiteboards(workspaceId: string) {
   return useQuery({
@@ -77,12 +77,16 @@ function useAiKeyChange<V>(
 }
 
 export const useSaveAiKey = (workspaceId: string) =>
-  useAiKeyChange(workspaceId, (body: { key: string; name: string; model: TutorModel }) =>
-    saveAiKey(workspaceId, body),
+  useAiKeyChange(
+    workspaceId,
+    (body: { key: string; name: string; model: TutorModel; effort?: ReasoningEffort }) =>
+      saveAiKey(workspaceId, body),
   );
 
-export const useSetAiModel = (workspaceId: string) =>
-  useAiKeyChange(workspaceId, (model: TutorModel) => setAiModel(workspaceId, model));
+export const useSetAiChoice = (workspaceId: string) =>
+  useAiKeyChange(workspaceId, (choice: { model?: TutorModel; effort?: ReasoningEffort }) =>
+    setAiChoice(workspaceId, choice),
+  );
 
 export const useRemoveAiKey = (workspaceId: string) =>
   useAiKeyChange<undefined>(workspaceId, () => removeAiKey(workspaceId));

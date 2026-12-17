@@ -1,8 +1,26 @@
 /**
- * A page as a small picture, so the tutor can read handwriting and what is printed on it. Formulas
- * are left out: the tutor gets those as TeX and where they are.
+ * A page as a small picture, so the tutor can read handwriting, print and formulas. A formula is
+ * HTML beside the SVG, so it is drawn into the canvas on its own, and its measured box goes with
+ * the picture: KaTeX is taller than a guess from the TeX.
  */
 import { PAGE_WIDTH, type Box } from '@api-types/whiteboards.ts';
+
+/** The KaTeX sheet already loaded for the page, so a formula can be drawn into the picture. */
+function katexStyles(): string {
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      const text = Array.from(sheet.cssRules)
+        .map((rule) => rule.cssText)
+        .join('\n');
+      if (text.includes('.katex')) {
+        return text;
+      }
+    } catch {
+      // A sheet from another origin cannot be read.
+    }
+  }
+  return '';
+}
 
 const WIDTH = 1000;
 const CROP_SCALE_MAX = 1.5;
@@ -76,6 +94,45 @@ export interface PagePicture {
   picture?: string;
   /** Where nothing is printed or drawn, as [from y, to y]. */
   room?: [number, number][];
+  /** Measured formula boxes, in page units. */
+  boxes?: { id: string; x: number; y: number; w: number; h: number }[];
+}
+
+/** Formulas are HTML, so they become their own SVG and are drawn with the shapes. */
+async function formulaLayer(page: Element, height: number): Promise<HTMLImageElement | null> {
+  const nodes = Array.from(page.querySelectorAll<HTMLElement>('[data-formula]'));
+  if (nodes.length === 0) {
+    return null;
+  }
+  const style = katexStyles();
+  const bodies = nodes.map((node) => {
+    const x = Number(node.dataset['x'] ?? 0);
+    const y = Number(node.dataset['y'] ?? 0);
+    return `<foreignObject x="${String(x)}" y="${String(y)}" width="1500" height="520"><div xmlns="http://www.w3.org/1999/xhtml"><style>${style}</style>${node.innerHTML}</div></foreignObject>`;
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(PAGE_WIDTH)}" height="${String(height)}">${bodies.join('')}</svg>`;
+  return loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+}
+
+function formulaBoxes(page: Element): { id: string; x: number; y: number; w: number; h: number }[] {
+  const rect = page.getBoundingClientRect();
+  const scale = rect.width / PAGE_WIDTH || 1;
+  return Array.from(page.querySelectorAll<HTMLElement>('[data-formula]')).flatMap((node) => {
+    const id = node.dataset['formulaId'] ?? '';
+    const box = node.getBoundingClientRect();
+    if (id === '' || box.width <= 0) {
+      return [];
+    }
+    return [
+      {
+        id,
+        x: (box.left - rect.left) / scale,
+        y: (box.top - rect.top) / scale,
+        w: box.width / scale,
+        h: box.height / scale,
+      },
+    ];
+  });
 }
 
 /**
@@ -88,10 +145,9 @@ export async function pagePicture(
   backgroundUrl: string | null,
   { crop = null, within = null }: { crop?: Box | null; within?: Box | null } = {},
 ): Promise<PagePicture> {
-  const svg = document.querySelector(
-    `[data-page-id="${CSS.escape(pageId)}"] svg[data-board-shapes]`,
-  );
-  if (svg === null) {
+  const page = document.querySelector(`[data-page-id="${CSS.escape(pageId)}"]`);
+  const svg = page?.querySelector('svg[data-board-shapes]');
+  if (page === null || svg === null || svg === undefined) {
     return {};
   }
   const canvas = document.createElement('canvas');
@@ -113,12 +169,18 @@ export async function pagePicture(
     const source = new XMLSerializer().serializeToString(svg);
     const shapes = await loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`);
     context.drawImage(shapes, 0, 0, PAGE_WIDTH, height);
+    const formulas = await formulaLayer(page, height);
+    if (formulas !== null) {
+      context.drawImage(formulas, 0, 0, PAGE_WIDTH, height);
+    }
+    const boxes = formulaBoxes(page);
     const url = canvas.toDataURL('image/jpeg', 0.75);
+    const measured = boxes.length > 0 ? { boxes } : {};
     if (crop !== null) {
-      return url.length <= MAX_LENGTH ? { picture: url } : {};
+      return url.length <= MAX_LENGTH ? { picture: url, ...measured } : measured;
     }
     const room = bandsOf(context, within);
-    return url.length <= MAX_LENGTH ? { picture: url, room } : { room };
+    return url.length <= MAX_LENGTH ? { picture: url, room, ...measured } : { room, ...measured };
   } catch {
     // The tutor still gets everything that has text.
     return {};

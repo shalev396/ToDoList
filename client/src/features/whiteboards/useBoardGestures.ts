@@ -21,7 +21,10 @@ const spread = ([a, b]: readonly Point[]): number =>
  * because a browser can't be told "fingers scroll, the pen does not": so fingers scroll here, with
  * a glide, two pinch, and a touch while the pen writes (a palm) does nothing.
  */
-export function useBoardGestures(fingerDraws: boolean) {
+export function useBoardGestures(
+  fingerDraws: boolean,
+  gestures: { onTwoFingerTap?: () => void; onPenButton?: () => void } = {},
+) {
   const view = useRef<HTMLDivElement>(null);
   const watch = useRef<PointerWatch>({
     touches: new Map(),
@@ -35,6 +38,7 @@ export function useBoardGestures(fingerDraws: boolean) {
   const speed = useRef<Point>({ x: 0, y: 0 });
   const glide = useRef(0);
   const zoomNow = useRef(1);
+  const tap = useRef<{ at: number; moved: number } | null>(null);
 
   useEffect(() => {
     const element = view.current;
@@ -106,6 +110,13 @@ export function useBoardGestures(fingerDraws: boolean) {
 
   const onPointerDownCapture = (event: PointerEvent) => {
     cancelAnimationFrame(glide.current);
+    // A barrel or pen button, if a browser ever delivers one. The squeeze does not.
+    if (event.pointerType === 'pen' && event.button !== 0) {
+      gestures.onPenButton?.();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.pointerType === 'pen') {
       watch.current.penDown = true;
       watch.current.penAt = Date.now();
@@ -123,6 +134,7 @@ export function useBoardGestures(fingerDraws: boolean) {
     watch.current.touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (watch.current.touches.size > 1) {
       watch.current.cancelDrawing?.();
+      tap.current = { at: performance.now(), moved: 0 };
     }
     speed.current = { x: 0, y: 0 };
     start();
@@ -150,6 +162,9 @@ export function useBoardGestures(fingerDraws: boolean) {
     element.scrollTop -= at.y - before.at.y;
     const took = Math.max(1, time - before.time);
     speed.current = { x: (at.x - before.at.x) / took, y: (at.y - before.at.y) / took };
+    if (tap.current !== null && points.length >= 2) {
+      tap.current.moved += Math.hypot(at.x - before.at.x, at.y - before.at.y);
+    }
     const apart = spread(points);
     if (before.spread > 0 && apart > 0) {
       zoomTo(zoomNow.current * (apart / before.spread), at);
@@ -165,6 +180,20 @@ export function useBoardGestures(fingerDraws: boolean) {
     }
     if (!watch.current.touches.delete(event.pointerId)) {
       return;
+    }
+    const held = tap.current;
+    if (
+      held !== null &&
+      watch.current.touches.size < 2 &&
+      performance.now() - held.at < 280 &&
+      held.moved < 24
+    ) {
+      tap.current = null;
+      gestures.onTwoFingerTap?.();
+      return;
+    }
+    if (watch.current.touches.size < 2) {
+      tap.current = null;
     }
     const rested = last.current === null || performance.now() - last.current.time > 60;
     start();
