@@ -189,7 +189,7 @@ describe('Notability', () => {
 
 describe('reading its answers', () => {
   it('never picks a tool that changes something or needs more than it is given', async () => {
-    const { argumentsFor, readTool, searchTool, textIn } =
+    const { argumentsFor, inFolder, readTool, searchTool, textIn } =
       await import('../../classes/notability/notes.js');
     assert.equal(
       readTool([{ name: 'delete_note', inputSchema: { properties: { id: {} } } }]),
@@ -203,6 +203,11 @@ describe('reading its answers', () => {
     ]);
     assert.ok(withFolder !== null);
     assert.deepEqual(argumentsFor(withFolder, 'limits'), { query: 'limits', folder: '' });
+    assert.equal(withFolder.folder, 'folder');
+    assert.deepEqual(argumentsFor(inFolder(withFolder, 'Calculus'), 'limits'), {
+      query: 'limits',
+      folder: 'Calculus',
+    });
     assert.equal(
       searchTool([
         {
