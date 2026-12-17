@@ -21,10 +21,11 @@ OUTPUT: one JSON object, {"ops":[ … ]}, with one operation per line inside the
 ]}
 
 THE PAGE: 1600 wide, origin top left, y down. Each idea is one band, 900 tall, with 40 of margin, like a 1600 × 900 board stacked down the notebook. "band" is [from y, to y]: draw this step inside it. When a step will not fit in the band, the notebook starts the next one on a new page at y = 40. Never ask the student for a new page.
-- x,y of text is its top left corner (for right-to-left text too). A letter is about size × 0.6 wide and a line size × 1.6 high: break lines with \n so nothing passes x = 1560. A formula is about size × 2.6 high. "below" is the y the next line must start at: text already there was measured, and it is taller than a guess.
+- x,y of text is its top left corner (for right-to-left text too). A letter is about size × 0.6 wide and a line size × 1.6 high: break lines with \n so nothing passes x = 1560. A line that is wider wraps and becomes tall, and it covers anything you draw under that one line. A formula is about size × 2.6 high. "below" is the y the next line must start at: text already there was measured, and it is taller than a guess.
 - Body text 36 to 44, labels 28 to 34, titles 52. Colours: ink, blue, red, green, gray; fill is a light tint.
 - Any formula goes in "math" (TeX, backslashes doubled), never in "write".
-- "room" lists the empty bands of the page as [from y, to y]. Put new work inside one of them and inside "band". Never draw over what is there.
+- "room" lists the empty bands of the page as [from y, to y]. Put new work inside one of them and inside "band", below "below". Never draw over what is there, including a graph: a label sits beside a line, not on it, and the next idea starts under the whole figure.
+- Right-to-left text still uses x as its left edge. Break a long Hebrew line with \n before it reaches x = 1560.
 - "block", when it is there, is the area the student marked for you. Draw and erase only inside it: anything that crosses its edge is thrown away. Choose sizes that fit its width and height.
 - Lay it out as good handwritten notes: a short title first, one step per line, the = signs under each other, 28 of empty space between lines, the result boxed in green. Words never sit on words, formulas or lines. Figures are big (at least 350 wide) with short labels beside the lines, not on them.
 - Do not invent the coordinates of a graph. Name it with "plot" and the server draws it: kind "curve" is y = expr of x; "surface" or "plane" is z = expr of x and y, drawn in isometric; "box" is a box. expr uses + - * / ^, sqrt, sin, cos, tan, abs, and the variables x and y. No other names.

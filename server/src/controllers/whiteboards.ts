@@ -71,8 +71,8 @@ const uploads = onBoard(async (board, req, res) => {
 });
 
 const importPdf = onBoard(async (board, req, res) => {
-  const { title, pages } = parseOr400(ImportPdfBody, req.body);
-  res.success(await board.importPdf(title, pages), 201);
+  const { title, pages, after } = parseOr400(ImportPdfBody, req.body);
+  res.success(await board.importPdf(title, pages, after), 201);
 });
 
 const removeSource = onBoard(async (board, req, res) => {

@@ -16,7 +16,7 @@ export function useTutor(
   onFirstShape: (pageId: string, shape: Shape) => void,
   style: 'text' | 'visual',
   /** A page the turn added, so it can be shown before the next reload. */
-  onPage: (pageId: string) => void,
+  onPage: (pageId: string, after?: string) => void,
 ) {
   const [messages, setMessages] = useState<readonly TutorMessage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -82,7 +82,7 @@ export function useTutor(
       } else if (event.type === 'erase') {
         store.forget(event.ids);
       } else if (event.type === 'page') {
-        onPage(event.pageId);
+        onPage(event.pageId, event.after);
       } else if (event.type === 'error') {
         change({ error: event.code });
       } else {

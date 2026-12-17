@@ -114,6 +114,31 @@ async function formulaLayer(page: Element, height: number): Promise<HTMLImageEle
   return loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
 }
 
+const INK_HEX: Readonly<Record<string, string>> = {
+  ink: '#1c2230',
+  blue: '#1d5fd1',
+  red: '#cf2f2f',
+  green: '#1c8046',
+  gray: '#6b7280',
+};
+
+/** Notes are HTML, so the picture paints them itself. Left to right here: the bidi algorithm orders Hebrew. */
+function paintWriting(context: CanvasRenderingContext2D, page: Element): void {
+  for (const node of Array.from(page.querySelectorAll<HTMLElement>('[data-writing]'))) {
+    const x = Number(node.dataset['x'] ?? 0);
+    const y = Number(node.dataset['y'] ?? 0);
+    const size = Number(node.dataset['size'] ?? 40);
+    context.fillStyle = INK_HEX[node.dataset['color'] ?? ''] ?? '#1c2230';
+    context.font = `${String(size)}px "IBM Plex Sans Hebrew", sans-serif`;
+    context.textAlign = 'left';
+    context.textBaseline = 'top';
+    context.direction = 'ltr';
+    node.textContent.split('\n').forEach((line, index) => {
+      context.fillText(line, x, y + size * 1.35 * index);
+    });
+  }
+}
+
 function formulaBoxes(page: Element): { id: string; x: number; y: number; w: number; h: number }[] {
   const rect = page.getBoundingClientRect();
   const scale = rect.width / PAGE_WIDTH || 1;
@@ -166,13 +191,18 @@ export async function pagePicture(
     if (backgroundUrl !== null) {
       context.drawImage(await background(backgroundUrl), 0, 0, PAGE_WIDTH, height);
     }
-    const source = new XMLSerializer().serializeToString(svg);
+    // The live ink is a CSS variable, which a copied SVG does not resolve, so the picture was blank
+    // and the tutor wrote as if the page were empty. The fallback colour is the ink on white paper.
+    const source = new XMLSerializer()
+      .serializeToString(svg)
+      .replace(/var\(--board-[a-z]+,\s*(#[0-9a-fA-F]{3,8})\)/g, '$1');
     const shapes = await loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`);
     context.drawImage(shapes, 0, 0, PAGE_WIDTH, height);
     const formulas = await formulaLayer(page, height);
     if (formulas !== null) {
       context.drawImage(formulas, 0, 0, PAGE_WIDTH, height);
     }
+    paintWriting(context, page);
     const boxes = formulaBoxes(page);
     const url = canvas.toDataURL('image/jpeg', 0.75);
     const measured = boxes.length > 0 ? { boxes } : {};

@@ -238,18 +238,30 @@ export class Whiteboard {
     await deletePictures(prefixOf(this.#scope, this.id));
   }
 
-  async addBlankPage(): Promise<string> {
+  /** A blank page. With `afterPageId`, it follows that page, so a document at the end is not in the way. */
+  async addBlankPage(afterPageId?: string): Promise<string> {
     const id = randomUUID();
-    await this.#addPages([
-      {
-        id,
-        width: PAGE_WIDTH,
-        height: PAGE_HEIGHT,
-        backgroundKey: null,
-        sourceId: null,
-        sourcePage: null,
-      },
-    ]);
+    const blank = {
+      id,
+      width: PAGE_WIDTH,
+      height: PAGE_HEIGHT,
+      backgroundKey: null,
+      sourceId: null,
+      sourcePage: null,
+    };
+    const held = await this.pages();
+    if (held.length >= PAGES_MAX) {
+      throw new AppError(409, `A whiteboard can have at most ${String(PAGES_MAX)} pages`);
+    }
+    const after =
+      afterPageId === undefined ? undefined : held.find((page) => page.id === afterPageId);
+    if (after === undefined) {
+      await this.#addPages([blank]);
+      return id;
+    }
+    await (
+      await getWhiteboardRepository()
+    ).insertPage(this.#scope, this.id, { ...blank, order: after.order + 1 });
     return id;
   }
 
@@ -362,23 +374,42 @@ export class Whiteboard {
     );
   }
 
-  /** A document the browser read once: its pages to write on, and its text for the tutor. */
-  async importPdf(title: string, pages: readonly ImportedPage[]): Promise<WhiteboardSourceView> {
+  /**
+   * A document the browser read once: its pages to write on, and its text for the tutor.
+   * `afterPageId` puts it behind the page on screen. Appending always left it after the blank
+   * pages the notebook adds as you scroll, so a photo landed in the wrong place.
+   */
+  async importPdf(
+    title: string,
+    pages: readonly ImportedPage[],
+    afterPageId?: string,
+  ): Promise<WhiteboardSourceView> {
     const folder = prefixOf(this.#scope, this.id);
     if (pages.some(({ imageKey }) => !imageKey.startsWith(folder) || imageKey.includes('..'))) {
       throw new ValidationError('imageKey: not an upload of this whiteboard');
     }
     const id = randomUUID();
-    await this.#addPages(
-      pages.map(({ imageKey, width, height }, index) => ({
-        id: randomUUID(),
-        width: PAGE_WIDTH,
-        height: Math.min(Math.round((PAGE_WIDTH * height) / width), PAGE_HEIGHT_MAX),
-        backgroundKey: imageKey,
-        sourceId: id,
-        sourcePage: index + 1,
-      })),
-    );
+    const made = pages.map(({ imageKey, width, height }, index) => ({
+      id: randomUUID(),
+      width: PAGE_WIDTH,
+      height: Math.min(Math.round((PAGE_WIDTH * height) / width), PAGE_HEIGHT_MAX),
+      backgroundKey: imageKey,
+      sourceId: id,
+      sourcePage: index + 1,
+    }));
+    const held = await this.pages();
+    const after =
+      afterPageId === undefined ? undefined : held.find((page) => page.id === afterPageId);
+    if (after === undefined) {
+      await this.#addPages(made);
+    } else if (held.length + made.length > PAGES_MAX) {
+      throw new AppError(409, `A whiteboard can have at most ${String(PAGES_MAX)} pages`);
+    } else {
+      const boards = await getWhiteboardRepository();
+      for (const [index, page] of made.entries()) {
+        await boards.insertPage(this.#scope, this.id, { ...page, order: after.order + 1 + index });
+      }
+    }
     const texts = pages.map(({ text }, index) => ({ page: index + 1, text }));
     return this.#addSource({ id, title, kind: 'pdf' }, texts);
   }

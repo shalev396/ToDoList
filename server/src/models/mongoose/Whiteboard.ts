@@ -277,6 +277,21 @@ export const WhiteboardRepository: IWhiteboardRepository = {
     return board?.rev ?? 0;
   },
 
+  async insertPage(scope, boardId, page) {
+    const { id, ...fields } = page;
+    await WhiteboardPageMongoModel.updateMany(
+      { ...only(scope), boardId, order: { $gte: page.order } },
+      { $inc: { order: 1 } },
+    );
+    await WhiteboardPageMongoModel.create({ _id: id, ...only(scope), boardId, ...fields });
+    const board = await WhiteboardMongoModel.findOneAndUpdate(
+      { ...only(scope), _id: boardId },
+      { $inc: { rev: 1, pageCount: 1 } },
+      { returnDocument: 'after' },
+    ).lean<Stored<WhiteboardData>>();
+    return board?.rev ?? 0;
+  },
+
   async deletePage(scope, boardId, pageId) {
     const where = { ...only(scope), boardId };
     const { deletedCount } = await WhiteboardPageMongoModel.deleteOne({ ...where, _id: pageId });
