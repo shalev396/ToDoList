@@ -8,6 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
 import { AppError } from '../../errors/AppError.js';
+import { ValidationError } from '../../errors/ValidationError.js';
 import type { NotabilityLinkData } from '../../models/definitions/NotabilityLink.js';
 import { OAUTH_STATE_TTL_MS } from '../../models/definitions/OAuthState.js';
 import { getNotabilityLinkRepository } from '../../models/index.js';
@@ -134,9 +135,10 @@ async function within(
   tool: ToolUse | null,
   places: readonly NotabilityNote[],
   value: string,
-): Promise<NotabilityNote[]> {
-  if (tool === null || tool.folder === '') return [];
+): Promise<{ notes: NotabilityNote[]; containers: Set<string> }> {
   const notes: NotabilityNote[] = [];
+  const containers = new Set<string>();
+  if (tool === null || tool.folder === '') return { notes, containers };
   const seen = new Set<string>();
   for (const place of places.slice(0, FOLDERS_MAX)) {
     let found: NotabilityNote[] = [];
@@ -152,13 +154,11 @@ async function within(
         if (error instanceof NotabilityError && error.status === 401) throw error;
       }
     }
-    remember(
-      notes,
-      seen,
-      found.filter((note) => note.id !== place.id),
-    );
+    const inside = found.filter((note) => note.id !== place.id);
+    if (inside.length > 0) containers.add(place.id);
+    remember(notes, seen, inside);
   }
-  return notes;
+  return { notes, containers };
 }
 
 /** One tool's pages, in order, without repeating a note. A later page that fails keeps the earlier ones. */
@@ -325,11 +325,14 @@ export const NotabilityLink = {
       // A list of the library can be one folder. The notes are inside it, so open each folder
       // the list named and keep the ones the question matches.
       const library = await gather(session, listed, '');
-      const opened = await within(session, listed, library, '');
+      // list_notes may not take a folder, while search does. Either one can open a workspace.
+      const opener = listed.folder !== '' ? listed : looked;
+      const opened = await within(session, opener, library, query);
+      const notes = library.filter((note) => !opened.containers.has(note.id));
       const pooled =
-        query === '' ? [...library, ...opened] : matching([...library, ...opened], query);
+        query === '' ? [...notes, ...opened.notes] : matching([...notes, ...opened.notes], query);
       if (pooled.length > 0 || looked === null) return pooled.slice(0, 30);
-      return (await within(session, looked, library, query)).slice(0, 30);
+      return (await within(session, looked, library, query)).notes.slice(0, 30);
     });
   },
 
@@ -342,7 +345,16 @@ export const NotabilityLink = {
       const tools = await session.tools();
       const tool = readTool(tools);
       if (tool === null) throw unknownTools(tools);
-      const read = await session.call(tool.name, argumentsFor(tool, noteId));
+      let read: Awaited<ReturnType<NotabilitySession['call']>>;
+      try {
+        read = await session.call(tool.name, argumentsFor(tool, noteId));
+      } catch (error) {
+        // A workspace id is not a note. The old path reported that as an internal error.
+        if (error instanceof NotabilityError && error.status === 422) {
+          throw new ValidationError('noteId: that row is a workspace, not a note');
+        }
+        throw error;
+      }
       const parts = [textIn(read)];
       const spoken = transcriptTool(tools);
       if (spoken !== null) {

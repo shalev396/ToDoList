@@ -19,18 +19,19 @@ export interface ToolUse {
 
 const CHANGES = /create|update|delete|write|edit|move|rename|add|remove|upload|share/i;
 
+/** An argument that limits a list to one folder or one workspace. */
+const PLACE =
+  /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path|workspace|workspace_?id|space|space_?id)$/i;
+
+/** A list of notes inside a workspace or a folder. The container itself is not one of them. */
+const CHILD_LIST = /^(?:notes|items|children|results|documents|library|contents)$/i;
+
 /** A required argument we may fill without being told it. Anything else means we cannot call. */
 function defaultFor(key: string): string | number | null {
   if (/^(?:limit|count|page_?size|max|top)$/i.test(key)) return 30;
   if (/^(?:cursor|offset|page|skip)$/i.test(key)) return 0;
-  // A folder is a filter. Empty means the whole library; refusing the tool finds nothing.
-  if (
-    /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path)$/i.test(
-      key,
-    )
-  ) {
-    return '';
-  }
+  // A folder or a workspace is a filter. Empty means the whole library; refusing the tool finds nothing.
+  if (PLACE.test(key)) return '';
   return null;
 }
 
@@ -64,12 +65,7 @@ function pick(
       if (!missing) {
         const cursor =
           props.find((key) => /^(?:cursor|page_?token|next_?cursor)$/i.test(key)) ?? '';
-        const folder =
-          props.find((key) =>
-            /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path)$/i.test(
-              key,
-            ),
-          ) ?? '';
+        const folder = props.find((key) => PLACE.test(key)) ?? '';
         return { name: tool.name, argument: chosen, extras, cursor, folder };
       }
     }
@@ -138,36 +134,51 @@ function textAt(row: Record<string, unknown>, keys: readonly string[]): string |
   return null;
 }
 
-/** The first list of things with an id and a title, wherever the answer keeps it. */
+function oneNote(row: Record<string, unknown>): NotabilityNote | null {
+  const id = textAt(row, ['id', 'noteId', 'note_id', 'uuid', 'documentId', 'document_id']);
+  const title = textAt(row, ['title', 'name', 'noteTitle', 'note_title', 'noteName']);
+  if (id === null || title === null || id.length > 300) return null;
+  const place = textAt(row, [
+    'folder',
+    'folderName',
+    'folder_name',
+    'folderPath',
+    'folder_path',
+    'path',
+    'subject',
+    'notebook',
+    'workspace',
+    'workspaceName',
+  ]);
+  const preview = textAt(row, ['snippet', 'excerpt', 'preview', 'updatedAt', 'updated_at']);
+  const detail = [place, preview].filter((part) => part !== null).join(' · ');
+  return { id, title: title.slice(0, 200), detail: detail === '' ? null : detail.slice(0, 200) };
+}
+
+/**
+ * The notes in an answer. A workspace that has its own list of notes is not a note: Private
+ * Workspace was offered as one, and adding it asked Notability to read a folder.
+ */
 export function notesIn(data: unknown, depth = 0): NotabilityNote[] {
   if (Array.isArray(data)) {
     const seen = new Set<string>();
-    return data.flatMap((row): NotabilityNote[] => {
-      if (!isRecord(row)) return [];
-      const id = textAt(row, ['id', 'noteId', 'note_id', 'uuid', 'documentId', 'document_id']);
-      const title = textAt(row, ['title', 'name', 'noteTitle', 'note_title', 'noteName']);
-      if (id === null || title === null || id.length > 300 || seen.has(id)) {
-        return notesIn(row, depth + 1);
+    const notes: NotabilityNote[] = [];
+    for (const row of data) {
+      for (const note of notesIn(row, depth + 1)) {
+        if (seen.has(note.id)) continue;
+        seen.add(note.id);
+        notes.push(note);
       }
-      seen.add(id);
-      const place = textAt(row, [
-        'folder',
-        'folderName',
-        'folder_name',
-        'folderPath',
-        'folder_path',
-        'path',
-        'subject',
-        'notebook',
-      ]);
-      const preview = textAt(row, ['snippet', 'excerpt', 'preview', 'updatedAt', 'updated_at']);
-      const detail = [place, preview].filter((part) => part !== null).join(' · ');
-      return [
-        { id, title: title.slice(0, 200), detail: detail === '' ? null : detail.slice(0, 200) },
-      ];
-    });
+    }
+    return notes;
   }
-  if (!isRecord(data) || depth > 3) return [];
+  if (!isRecord(data) || depth > 4) return [];
+  const nested = Object.entries(data)
+    .filter(([key, value]) => Array.isArray(value) && CHILD_LIST.test(key))
+    .flatMap(([, value]) => notesIn(value, depth + 1));
+  if (nested.length > 0) return nested;
+  const note = oneNote(data);
+  if (note !== null) return [note];
   for (const value of Object.values(data)) {
     const notes = notesIn(value, depth + 1);
     if (notes.length > 0) return notes;

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { isAxiosError } from 'axios';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, Plus, Trash2 } from 'lucide-react';
@@ -104,8 +105,11 @@ function Search({ workspaceId, boardId, onChange }: BoardIds & { onChange: () =>
       }
       setAdded((before) => [...before, note.id]);
       onChange();
-    } catch {
-      toast.error(t('whiteboards.notability.failed'));
+    } catch (error) {
+      const said = isAxiosError<{ message?: string }>(error)
+        ? error.response?.data.message
+        : undefined;
+      toast.error(said ?? t('whiteboards.notability.failed'));
     } finally {
       setAdding(null);
     }
