@@ -33,6 +33,7 @@ import {
   fetchAttachmentTool,
   attachmentIds,
   filesIn,
+  inFolder,
   listTool,
   matching,
   notesIn,
@@ -107,6 +108,57 @@ const reconnect = (): AppError =>
 function notesFrom(found: Pick<ToolResult, 'data' | 'text'>): NotabilityNote[] {
   const structured = notesIn(found.data);
   return structured.length > 0 ? structured : notesIn(found.text);
+}
+
+/** How many top-level folders one search will open. A library is not walked without a bound. */
+const FOLDERS_MAX = 6;
+
+function remember(
+  into: NotabilityNote[],
+  seen: Set<string>,
+  notes: readonly NotabilityNote[],
+): void {
+  for (const note of notes) {
+    if (seen.has(note.id)) continue;
+    seen.add(note.id);
+    into.push(note);
+  }
+}
+
+/**
+ * The notes inside each named folder. A folder whose name is not a folder is skipped, and a
+ * refused sign-in still fails the search.
+ */
+async function within(
+  session: NotabilitySession,
+  tool: ToolUse | null,
+  places: readonly NotabilityNote[],
+  value: string,
+): Promise<NotabilityNote[]> {
+  if (tool === null || tool.folder === '') return [];
+  const notes: NotabilityNote[] = [];
+  const seen = new Set<string>();
+  for (const place of places.slice(0, FOLDERS_MAX)) {
+    let found: NotabilityNote[] = [];
+    try {
+      found = await gather(session, inFolder(tool, place.title), value);
+    } catch (error) {
+      if (error instanceof NotabilityError && error.status === 401) throw error;
+    }
+    if (found.length === 0 && place.id !== place.title) {
+      try {
+        found = await gather(session, inFolder(tool, place.id), value);
+      } catch (error) {
+        if (error instanceof NotabilityError && error.status === 401) throw error;
+      }
+    }
+    remember(
+      notes,
+      seen,
+      found.filter((note) => note.id !== place.id),
+    );
+  }
+  return notes;
 }
 
 /** One tool's pages, in order, without repeating a note. A later page that fails keeps the earlier ones. */
@@ -270,7 +322,14 @@ export const NotabilityLink = {
         }
       }
       if (found.length > 0 || listed === null) return found.slice(0, 30);
-      return matching(await gather(session, listed, ''), query).slice(0, 30);
+      // A list of the library can be one folder. The notes are inside it, so open each folder
+      // the list named and keep the ones the question matches.
+      const library = await gather(session, listed, '');
+      const opened = await within(session, listed, library, '');
+      const pooled =
+        query === '' ? [...library, ...opened] : matching([...library, ...opened], query);
+      if (pooled.length > 0 || looked === null) return pooled.slice(0, 30);
+      return (await within(session, looked, library, query)).slice(0, 30);
     });
   },
 

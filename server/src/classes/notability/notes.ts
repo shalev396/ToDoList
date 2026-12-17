@@ -13,6 +13,8 @@ export interface ToolUse {
   extras: Record<string, string | number>;
   /** A cursor argument the tool publishes. Empty when a list is one page. */
   cursor: string;
+  /** A folder argument the tool publishes. Empty when a list is the whole library. */
+  folder: string;
 }
 
 const CHANGES = /create|update|delete|write|edit|move|rename|add|remove|upload|share/i;
@@ -62,7 +64,13 @@ function pick(
       if (!missing) {
         const cursor =
           props.find((key) => /^(?:cursor|page_?token|next_?cursor)$/i.test(key)) ?? '';
-        return { name: tool.name, argument: chosen, extras, cursor };
+        const folder =
+          props.find((key) =>
+            /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path)$/i.test(
+              key,
+            ),
+          ) ?? '';
+        return { name: tool.name, argument: chosen, extras, cursor, folder };
       }
     }
   }
@@ -72,6 +80,12 @@ function pick(
 /** What a call sends: the one argument, plus the extras the tool requires. */
 export function argumentsFor(tool: ToolUse, value: string): Record<string, string | number> {
   return tool.argument === '' ? tool.extras : { [tool.argument]: value, ...tool.extras };
+}
+
+/** The same tool, limited to one folder. A tool with no folder argument is unchanged. */
+export function inFolder(tool: ToolUse, name: string): ToolUse {
+  if (tool.folder === '' || name === '') return tool;
+  return { ...tool, extras: { ...tool.extras, [tool.folder]: name } };
 }
 
 const ID = /^(?:note|document|doc|file|item)?_?(?:id|uuid)$/i;
