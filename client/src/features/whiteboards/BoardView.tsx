@@ -348,12 +348,6 @@ export function BoardView({
     if (page !== undefined && page.id !== current) {
       setCurrent(page.id);
     }
-    const fromEnd = element.scrollHeight - element.scrollTop - element.clientHeight;
-    if (fromEnd > 480) {
-      extendArmed.current = true;
-    } else if (fromEnd < 120) {
-      extend();
-    }
   };
 
   const showShape = (pageId: string, shape: Shape) => {
@@ -369,13 +363,10 @@ export function BoardView({
     }
   };
   const growing = useRef(false);
-  /** One new page per visit to the bottom. Staying there used to add a page on every scroll. */
-  const extendArmed = useRef(true);
   const extend = useCallback(() => {
-    if (growing.current || !extendArmed.current || board.pages.length >= 200) {
+    if (growing.current || board.pages.length >= 200) {
       return;
     }
-    extendArmed.current = false;
     growing.current = true;
     void addPage(workspaceId, board.id)
       .then(reload)
@@ -577,6 +568,9 @@ export function BoardView({
           onClose={() => {
             setListOpen(false);
           }}
+          onNotability={() => {
+            setDocuments(true);
+          }}
         />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -761,7 +755,7 @@ export function BoardView({
               className="min-h-0 min-w-0 flex-1 touch-none overflow-auto overscroll-contain dark:[color-scheme:dark]"
               style={{ '--board-scale': String(scale) } as CSSProperties}
             >
-              <div className="flex w-max min-w-full flex-col gap-4 p-3 pb-32">
+              <div className="flex w-max min-w-full flex-col gap-0 p-3 pb-32">
                 {board.pages.map((page, index) => (
                   <BoardPage
                     key={page.id}

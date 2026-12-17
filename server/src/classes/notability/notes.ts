@@ -64,7 +64,7 @@ function pick(
       });
       if (!missing) {
         const cursor =
-          props.find((key) => /^(?:cursor|page_?token|next_?cursor)$/i.test(key)) ?? '';
+          props.find((key) => /^(?:cursor|page_?token|next_?cursor|offset|skip)$/i.test(key)) ?? '';
         const folder = props.find((key) => PLACE.test(key)) ?? '';
         return { name: tool.name, argument: chosen, extras, cursor, folder };
       }
@@ -160,6 +160,15 @@ function oneNote(row: Record<string, unknown>): NotabilityNote | null {
  * Workspace was offered as one, and adding it asked Notability to read a folder.
  */
 export function notesIn(data: unknown, depth = 0): NotabilityNote[] {
+  if (typeof data === 'string') {
+    const trimmed = data.trim();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return [];
+    try {
+      return notesIn(JSON.parse(trimmed) as unknown, depth);
+    } catch {
+      return [];
+    }
+  }
   if (Array.isArray(data)) {
     const seen = new Set<string>();
     const notes: NotabilityNote[] = [];
@@ -186,10 +195,16 @@ export function notesIn(data: unknown, depth = 0): NotabilityNote[] {
   return [];
 }
 
-/** The next page, when the answer names one. */
+/** The next page, when the answer names one. `next_offset` is a number, not a token. */
 export function pageCursor(data: unknown): string | null {
   if (!isRecord(data)) return null;
-  return textAt(data, ['nextCursor', 'next_cursor', 'next', 'cursor']);
+  const named = textAt(data, ['nextCursor', 'next_cursor', 'next', 'cursor']);
+  if (named !== null) return named;
+  const offset = data['next_offset'] ?? data['nextOffset'];
+  if (typeof offset === 'number' && Number.isFinite(offset) && offset > 0) {
+    return String(Math.trunc(offset));
+  }
+  return null;
 }
 
 /** Notes whose title or folder contains the question. An empty question is the whole list. */

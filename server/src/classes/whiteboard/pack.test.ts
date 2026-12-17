@@ -55,6 +55,38 @@ describe('where a step can sit', () => {
     assert.ok(title.y >= 150);
     assert.equal(rule.y1 - title.y, 80);
 
+    const covered = placeGroup(
+      [
+        {
+          op: 'write',
+          id: 'tall',
+          x: 80,
+          y: 80,
+          text: 'A'.repeat(500),
+          size: 36,
+          color: 'ink',
+        },
+        {
+          op: 'line',
+          id: 'axis',
+          x1: 80,
+          y1: 100,
+          x2: 600,
+          y2: 100,
+          color: 'ink',
+          width: 4,
+        },
+      ],
+      [],
+      8000,
+    );
+    const prose = covered.shapes[0];
+    const axis = covered.shapes[1];
+    assert.equal(covered.freshPage, false);
+    assert.ok(prose?.op === 'write');
+    assert.ok(axis?.op === 'line');
+    assert.ok(axis.y1 >= prose.y + 36 * 2);
+
     const low = placeGroup([write(2200)], [], 2263);
     const moved = low.shapes[0];
     assert.equal(low.freshPage, true);
