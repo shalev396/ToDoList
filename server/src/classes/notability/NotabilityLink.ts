@@ -8,6 +8,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
 import { AppError } from '../../errors/AppError.js';
+import { ValidationError } from '../../errors/ValidationError.js';
 import type { NotabilityLinkData } from '../../models/definitions/NotabilityLink.js';
 import { OAUTH_STATE_TTL_MS } from '../../models/definitions/OAuthState.js';
 import { getNotabilityLinkRepository } from '../../models/index.js';
@@ -33,7 +34,6 @@ import {
   fetchAttachmentTool,
   attachmentIds,
   filesIn,
-  inFolder,
   listTool,
   matching,
   notesIn,
@@ -110,57 +110,6 @@ function notesFrom(found: Pick<ToolResult, 'data' | 'text'>): NotabilityNote[] {
   return structured.length > 0 ? structured : notesIn(found.text);
 }
 
-/** How many top-level folders one search will open. A library is not walked without a bound. */
-const FOLDERS_MAX = 6;
-
-function remember(
-  into: NotabilityNote[],
-  seen: Set<string>,
-  notes: readonly NotabilityNote[],
-): void {
-  for (const note of notes) {
-    if (seen.has(note.id)) continue;
-    seen.add(note.id);
-    into.push(note);
-  }
-}
-
-/**
- * The notes inside each named folder. A folder whose name is not a folder is skipped, and a
- * refused sign-in still fails the search.
- */
-async function within(
-  session: NotabilitySession,
-  tool: ToolUse | null,
-  places: readonly NotabilityNote[],
-  value: string,
-): Promise<NotabilityNote[]> {
-  if (tool === null || tool.folder === '') return [];
-  const notes: NotabilityNote[] = [];
-  const seen = new Set<string>();
-  for (const place of places.slice(0, FOLDERS_MAX)) {
-    let found: NotabilityNote[] = [];
-    try {
-      found = await gather(session, inFolder(tool, place.title), value);
-    } catch (error) {
-      if (error instanceof NotabilityError && error.status === 401) throw error;
-    }
-    if (found.length === 0 && place.id !== place.title) {
-      try {
-        found = await gather(session, inFolder(tool, place.id), value);
-      } catch (error) {
-        if (error instanceof NotabilityError && error.status === 401) throw error;
-      }
-    }
-    remember(
-      notes,
-      seen,
-      found.filter((note) => note.id !== place.id),
-    );
-  }
-  return notes;
-}
-
 /** One tool's pages, in order, without repeating a note. A later page that fails keeps the earlier ones. */
 async function gather(
   session: NotabilitySession,
@@ -170,11 +119,11 @@ async function gather(
   const notes: NotabilityNote[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
-  for (let page = 0; page < 4; page += 1) {
+  for (let page = 0; page < 6; page += 1) {
     const args = argumentsFor(tool, value);
     if (cursor !== null) {
-      if (tool.cursor === '') break;
-      args[tool.cursor] = cursor;
+      const key = tool.cursor !== '' ? tool.cursor : 'offset';
+      args[key] = /offset|skip|^page$/i.test(key) ? Number(cursor) : cursor;
     }
     let found: ToolResult;
     try {
@@ -325,11 +274,10 @@ export const NotabilityLink = {
       // A list of the library can be one folder. The notes are inside it, so open each folder
       // the list named and keep the ones the question matches.
       const library = await gather(session, listed, '');
-      const opened = await within(session, listed, library, '');
-      const pooled =
-        query === '' ? [...library, ...opened] : matching([...library, ...opened], query);
-      if (pooled.length > 0 || looked === null) return pooled.slice(0, 30);
-      return (await within(session, looked, library, query)).slice(0, 30);
+      // The list already contains the notes. Asking again with a note id as workspace_id
+      // returned an empty library, so a search showed nothing.
+      const pooled = query === '' ? library : matching(library, query);
+      return pooled.slice(0, 30);
     });
   },
 
@@ -342,7 +290,16 @@ export const NotabilityLink = {
       const tools = await session.tools();
       const tool = readTool(tools);
       if (tool === null) throw unknownTools(tools);
-      const read = await session.call(tool.name, argumentsFor(tool, noteId));
+      let read: Awaited<ReturnType<NotabilitySession['call']>>;
+      try {
+        read = await session.call(tool.name, argumentsFor(tool, noteId));
+      } catch (error) {
+        // A workspace id is not a note. The old path reported that as an internal error.
+        if (error instanceof NotabilityError && error.status === 422) {
+          throw new ValidationError('noteId: that row is a workspace, not a note');
+        }
+        throw error;
+      }
       const parts = [textIn(read)];
       const spoken = transcriptTool(tools);
       if (spoken !== null) {

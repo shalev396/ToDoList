@@ -259,6 +259,8 @@ export const BoardPage = memo(function BoardPage({
   const livePath = useRef<SVGPathElement>(null);
   const doing = useRef<Doing | null>(null);
   const pointer = useRef<number | null>(null);
+  /** One new page per stroke that reaches the bottom of the last page. */
+  const extended = useRef(false);
   const frame = useRef(0);
   const [erasing, setErasing] = useState<ReadonlySet<string>>();
   const [preview, setPreview] = useState<Shape | null>(null);
@@ -304,6 +306,7 @@ export const BoardPage = memo(function BoardPage({
     cancelAnimationFrame(frame.current);
     doing.current = null;
     pointer.current = null;
+    extended.current = false;
     onDrawing(null);
     showLive('', {});
     setErasing(undefined);
@@ -473,7 +476,8 @@ export const BoardPage = memo(function BoardPage({
     const events = coalesced.length === 0 ? [nativeEvent] : coalesced;
     for (const each of events) {
       const point = at(each);
-      if (point.y > page.height - 180) {
+      if (point.y > page.height - 180 && !extended.current) {
+        extended.current = true;
         onNearEnd?.();
       }
       if (now.kind === 'stroke') {
@@ -581,7 +585,7 @@ export const BoardPage = memo(function BoardPage({
       data-page-id={page.id}
       role="group"
       aria-label={t('whiteboards.pageNumber', { number })}
-      className="relative mx-auto overflow-hidden bg-(--board-paper) shadow-sm ring-1 ring-foreground/10 [contain:layout_paint] [content-visibility:auto]"
+      className="relative mx-auto overflow-hidden border-b border-(--board-rule) bg-(--board-paper) [contain:layout_paint] [content-visibility:auto]"
       style={{
         width: 'calc(1600px * var(--board-scale))',
         height: `calc(${String(page.height)}px * var(--board-scale))`,

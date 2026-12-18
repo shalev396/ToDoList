@@ -870,6 +870,7 @@ body:has(.fc-event-dragging) .timesheet-grid .fc .tc-area {
  */
 .board-ink {
   --board-paper: #ffffff;
+  --board-rule: #d5dbe6;
 }
 .dark .board-ink {
   --board-paper: #1a1a1a;

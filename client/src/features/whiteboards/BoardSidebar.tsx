@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, FileText, Folder, Home, Search, SquarePen, X } from 'lucide-react';
+import { BookOpen, ChevronRight, FileText, Folder, Home, Search, SquarePen, X } from 'lucide-react';
 import { useCreateWhiteboard, useWhiteboards } from '@/api/queries/whiteboards';
 import { Button } from '@/components/ui/button';
 import { foldersOf } from '@/features/whiteboards/folders';
@@ -19,10 +19,12 @@ export function BoardSidebar({
   workspaceId,
   boardId,
   onClose,
+  onNotability,
 }: {
   workspaceId: string;
   boardId: string;
   onClose: () => void;
+  onNotability: () => void;
 }) {
   const { t } = useTranslation();
   const { language } = useLanguage();
@@ -123,6 +125,14 @@ export function BoardSidebar({
             }}
           >
             <SquarePen />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('whiteboards.notability.fromNotability')}
+            onClick={onNotability}
+          >
+            <BookOpen />
           </Button>
           <Button
             variant="ghost"

@@ -19,24 +19,25 @@ export interface ToolUse {
 
 const CHANGES = /create|update|delete|write|edit|move|rename|add|remove|upload|share/i;
 
+/** A list of notes inside a workspace or a folder. The container itself is not one of them. */
+const CHILD_LIST = /^(?:notes|items|children|results|documents|library|contents)$/i;
+
+/** A folder filter. Empty means the whole library. A workspace id is not one of these. */
+const FOLDER =
+  /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path)$/i;
+
 /** A required argument we may fill without being told it. Anything else means we cannot call. */
 function defaultFor(key: string): string | number | null {
   if (/^(?:limit|count|page_?size|max|top)$/i.test(key)) return 30;
   if (/^(?:cursor|offset|page|skip)$/i.test(key)) return 0;
-  // A folder is a filter. Empty means the whole library; refusing the tool finds nothing.
-  if (
-    /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path)$/i.test(
-      key,
-    )
-  ) {
-    return '';
-  }
+  // Empty is every folder. A required workspace is an id we were not given, so that tool is skipped.
+  if (FOLDER.test(key)) return '';
   return null;
 }
 
 /**
- * The best tool whose name fits. A required argument we cannot fill (a folder, a workspace) is a
- * reason to leave the tool, so a call never sends a guess. Known page-size arguments are filled.
+ * The best tool whose name fits. A required argument we cannot fill, such as a workspace id, is a
+ * reason to leave the tool, so a call never sends a guess. A folder may be empty. A page size is filled.
  */
 function pick(
   tools: readonly NotabilityTool[],
@@ -63,13 +64,8 @@ function pick(
       });
       if (!missing) {
         const cursor =
-          props.find((key) => /^(?:cursor|page_?token|next_?cursor)$/i.test(key)) ?? '';
-        const folder =
-          props.find((key) =>
-            /^(?:folder|folder_?(?:name|id|path)|directory|notebook|subject|parent|parent_?id|path)$/i.test(
-              key,
-            ),
-          ) ?? '';
+          props.find((key) => /^(?:cursor|page_?token|next_?cursor|offset|skip)$/i.test(key)) ?? '';
+        const folder = props.find((key) => FOLDER.test(key)) ?? '';
         return { name: tool.name, argument: chosen, extras, cursor, folder };
       }
     }
@@ -138,36 +134,60 @@ function textAt(row: Record<string, unknown>, keys: readonly string[]): string |
   return null;
 }
 
-/** The first list of things with an id and a title, wherever the answer keeps it. */
+function oneNote(row: Record<string, unknown>): NotabilityNote | null {
+  const id = textAt(row, ['id', 'noteId', 'note_id', 'uuid', 'documentId', 'document_id']);
+  const title = textAt(row, ['title', 'name', 'noteTitle', 'note_title', 'noteName']);
+  if (id === null || title === null || id.length > 300) return null;
+  const place = textAt(row, [
+    'folder',
+    'folderName',
+    'folder_name',
+    'folderPath',
+    'folder_path',
+    'path',
+    'subject',
+    'notebook',
+    'workspace',
+    'workspaceName',
+  ]);
+  const preview = textAt(row, ['snippet', 'excerpt', 'preview', 'updatedAt', 'updated_at']);
+  const detail = [place, preview].filter((part) => part !== null).join(' · ');
+  return { id, title: title.slice(0, 200), detail: detail === '' ? null : detail.slice(0, 200) };
+}
+
+/**
+ * The notes in an answer. A workspace that has its own list of notes is not a note: Private
+ * Workspace was offered as one, and adding it asked Notability to read a folder.
+ */
 export function notesIn(data: unknown, depth = 0): NotabilityNote[] {
+  if (typeof data === 'string') {
+    const trimmed = data.trim();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return [];
+    try {
+      return notesIn(JSON.parse(trimmed) as unknown, depth);
+    } catch {
+      return [];
+    }
+  }
   if (Array.isArray(data)) {
     const seen = new Set<string>();
-    return data.flatMap((row): NotabilityNote[] => {
-      if (!isRecord(row)) return [];
-      const id = textAt(row, ['id', 'noteId', 'note_id', 'uuid', 'documentId', 'document_id']);
-      const title = textAt(row, ['title', 'name', 'noteTitle', 'note_title', 'noteName']);
-      if (id === null || title === null || id.length > 300 || seen.has(id)) {
-        return notesIn(row, depth + 1);
+    const notes: NotabilityNote[] = [];
+    for (const row of data) {
+      for (const note of notesIn(row, depth + 1)) {
+        if (seen.has(note.id)) continue;
+        seen.add(note.id);
+        notes.push(note);
       }
-      seen.add(id);
-      const place = textAt(row, [
-        'folder',
-        'folderName',
-        'folder_name',
-        'folderPath',
-        'folder_path',
-        'path',
-        'subject',
-        'notebook',
-      ]);
-      const preview = textAt(row, ['snippet', 'excerpt', 'preview', 'updatedAt', 'updated_at']);
-      const detail = [place, preview].filter((part) => part !== null).join(' · ');
-      return [
-        { id, title: title.slice(0, 200), detail: detail === '' ? null : detail.slice(0, 200) },
-      ];
-    });
+    }
+    return notes;
   }
-  if (!isRecord(data) || depth > 3) return [];
+  if (!isRecord(data) || depth > 4) return [];
+  const nested = Object.entries(data)
+    .filter(([key, value]) => Array.isArray(value) && CHILD_LIST.test(key))
+    .flatMap(([, value]) => notesIn(value, depth + 1));
+  if (nested.length > 0) return nested;
+  const note = oneNote(data);
+  if (note !== null) return [note];
   for (const value of Object.values(data)) {
     const notes = notesIn(value, depth + 1);
     if (notes.length > 0) return notes;
@@ -175,10 +195,16 @@ export function notesIn(data: unknown, depth = 0): NotabilityNote[] {
   return [];
 }
 
-/** The next page, when the answer names one. */
+/** The next page, when the answer names one. `next_offset` is a number, not a token. */
 export function pageCursor(data: unknown): string | null {
   if (!isRecord(data)) return null;
-  return textAt(data, ['nextCursor', 'next_cursor', 'next', 'cursor']);
+  const named = textAt(data, ['nextCursor', 'next_cursor', 'next', 'cursor']);
+  if (named !== null) return named;
+  const offset = data['next_offset'] ?? data['nextOffset'];
+  if (typeof offset === 'number' && Number.isFinite(offset) && offset > 0) {
+    return String(Math.trunc(offset));
+  }
+  return null;
 }
 
 /** Notes whose title or folder contains the question. An empty question is the whole list. */

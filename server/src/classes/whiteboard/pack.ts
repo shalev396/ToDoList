@@ -134,10 +134,63 @@ export function bandTopFor(occupied: readonly Box[], pageHeight: number): number
   return next + 160 <= pageHeight ? next : null;
 }
 
+const isText = (shape: DrawShape): boolean => shape.op === 'write' || shape.op === 'math';
+
+/** Pushes writing off a figure, and a figure off writing, without pulling the figure apart. */
+function unpile(shapes: readonly DrawShape[]): DrawShape[] {
+  const occupied: Box[] = [];
+  const out: DrawShape[] = [];
+  let index = 0;
+  while (index < shapes.length) {
+    const shape = shapes[index];
+    if (shape === undefined) break;
+    if (isText(shape)) {
+      let next = shape;
+      for (let attempt = 0; attempt < 16; attempt += 1) {
+        const box = footprint(next);
+        let dy = 0;
+        for (const other of occupied) {
+          if (!overlaps(box, other)) continue;
+          dy = Math.max(dy, other.y + other.h + GAP - box.y);
+        }
+        if (dy <= 0) break;
+        next = moved(next, dy);
+      }
+      occupied.push(footprint(next));
+      out.push(next);
+      index += 1;
+      continue;
+    }
+    let end = index;
+    while (end < shapes.length) {
+      const item = shapes[end];
+      if (item === undefined || isText(item)) break;
+      end += 1;
+    }
+    let run = shapes.slice(index, end);
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      let dy = 0;
+      for (const box of run.map((item) => footprint(item))) {
+        for (const other of occupied) {
+          if (!overlaps(box, other)) continue;
+          dy = Math.max(dy, other.y + other.h + GAP - box.y);
+        }
+      }
+      if (dy <= 0) break;
+      run = run.map((item) => moved(item, dy));
+    }
+    for (const item of run) occupied.push(footprint(item));
+    out.push(...run);
+    index = end;
+  }
+  return out;
+}
+
 /**
  * Moves a whole step down until it clears `occupied` and stays on the page. A figure's shapes
- * move together, so a label is not left sitting on its graph. `freshPage` means it did not fit:
- * the shapes are then at the top of the next page.
+ * move together, so a label is not left sitting on its graph. Writing that would cover a figure
+ * is moved under it first. `freshPage` means it did not fit: the shapes are then at the top of
+ * the next page.
  */
 export function placeGroup(
   shapes: readonly DrawShape[],
@@ -149,7 +202,7 @@ export function placeGroup(
     boxes.some((box) => occupied.some((other) => overlaps(box, other)));
   const past = (boxes: readonly Box[]): boolean =>
     boxes.some((box) => box.y + box.h > pageHeight - MARGIN);
-  let group = [...shapes];
+  let group = unpile(shapes);
   for (let attempt = 0; attempt < 16; attempt += 1) {
     let dy = 0;
     for (const box of boxesOf(group)) {
