@@ -13,7 +13,7 @@ export const PAGE_WIDTH = 1600;
 export const PAGE_HEIGHT = 2263;
 export const PAGE_HEIGHT_MAX = 8000;
 
-export const BOARD_COLOURS = ['ink', 'blue', 'red', 'green', 'gray'] as const;
+export const BOARD_COLOURS = ['ink', 'blue', 'red', 'green', 'gray', 'yellow'] as const;
 export const SHAPE_AUTHORS = ['user', 'ai', 'agent'] as const;
 export type ShapeAuthor = (typeof SHAPE_AUTHORS)[number];
 

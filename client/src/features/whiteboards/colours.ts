@@ -14,6 +14,7 @@ export const INK: Readonly<Record<BoardColour, string>> = {
   red: 'var(--board-red, #cf2f2f)',
   green: 'var(--board-green, #1c8046)',
   gray: 'var(--board-gray, #6b7280)',
+  yellow: 'var(--board-yellow, #e6b325)',
 };
 
 const RULE = 'var(--board-rule, #d5dbe6)';

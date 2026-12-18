@@ -1,5 +1,5 @@
 /** The tutor: what a turn is asked, and what it answers, line by line. */
-import type { DrawShape } from './whiteboards.js';
+import type { Shape, ShapeAuthor } from './whiteboards.js';
 
 /**
  * An OpenRouter model id, `author/name`. The catalog is OpenRouter's own list; this only rejects
@@ -50,7 +50,7 @@ export type TutorErrorCode =
 /** One line of a turn's stream (newline-delimited JSON). */
 export type TutorEvent =
   | { type: 'say'; text: string }
-  | { type: 'shape'; pageId: string; shape: DrawShape }
+  | { type: 'shape'; pageId: string; shape: Shape; author?: ShapeAuthor }
   | { type: 'erase'; ids: string[] }
   /** A blank page the turn added so the answer could continue. */
   | {
@@ -58,6 +58,8 @@ export type TutorEvent =
       pageId: string;
       /** Insert it after this page. Absent: it is the last page. */ after?: string;
     }
+  /** A page the turn removed: it had no student ink and no document. */
+  | { type: 'drop'; pageId: string }
   | { type: 'error'; code: TutorErrorCode }
   | {
       type: 'done';

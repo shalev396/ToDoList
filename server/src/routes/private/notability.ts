@@ -105,6 +105,8 @@ const attach: RequestHandler = async (req, res) => {
   const files = (
     await Promise.all(note.files.slice(0, 8).map((file) => deliver(file).catch(() => null)))
   ).flatMap((file) => file ?? []);
+  // Pages of their own are imported by the browser. Text alone would otherwise be a titled blank board.
+  if (files.length === 0 && note.text !== '') await board.layOutNote(note.text);
   res.success({ ...source, files }, 201);
 };
 

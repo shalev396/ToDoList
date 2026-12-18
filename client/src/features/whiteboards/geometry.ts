@@ -75,25 +75,118 @@ function distanceToSegment(p: Point, a: Point, b: Point): number {
 const within = (box: Box, p: Point, by: number): boolean =>
   p.x >= box.x - by && p.x <= box.x + box.w + by && p.y >= box.y - by && p.y <= box.y + box.h + by;
 
-/** Whether an eraser of `radius` at `p` touches the shape. */
-export function touches(shape: Shape, p: Point, radius: number): boolean {
-  if (shape.op === 'line') {
-    const [a, b] = [
-      { x: shape.x1, y: shape.y1 },
-      { x: shape.x2, y: shape.y2 },
-    ];
-    return distanceToSegment(p, a, b) <= radius + shape.width / 2;
+const cubic = (a: Point, b: Point, c: Point, d: Point): Point[] =>
+  Array.from({ length: 8 }, (_, step) => {
+    const t = (step + 1) / 8;
+    const u = 1 - t;
+    return {
+      x: u ** 3 * a.x + 3 * u ** 2 * t * b.x + 3 * u * t ** 2 * c.x + t ** 3 * d.x,
+      y: u ** 3 * a.y + 3 * u ** 2 * t * b.y + 3 * u * t ** 2 * c.y + t ** 3 * d.y,
+    };
+  });
+
+const quad = (a: Point, b: Point, c: Point): Point[] =>
+  Array.from({ length: 6 }, (_, step) => {
+    const t = (step + 1) / 6;
+    const u = 1 - t;
+    return {
+      x: u ** 2 * a.x + 2 * u * t * b.x + t ** 2 * c.x,
+      y: u ** 2 * a.y + 2 * u * t * b.y + t ** 2 * c.y,
+    };
+  });
+
+/** The eraser meets the drawn curve, not the box around a control point that swings away from it. */
+function pathHits(d: string, p: Point, reach: number): boolean {
+  let [x, y] = [0, 0];
+  let start = { x: 0, y: 0 };
+  const near = (a: Point, b: Point): boolean => distanceToSegment(p, a, b) <= reach;
+  for (const match of d.matchAll(/([MLHVCQAZ])([^MLHVCQAZ]*)/g)) {
+    const command = match[1] ?? '';
+    if (command === 'Z') {
+      if (near({ x, y }, start)) {
+        return true;
+      }
+      x = start.x;
+      y = start.y;
+      continue;
+    }
+    const size = ARGUMENTS[command];
+    if (size === undefined) {
+      continue;
+    }
+    const numbers =
+      (match[2] ?? '').match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g)?.map(Number) ?? [];
+    for (let i = 0; i + size <= numbers.length; i += size) {
+      const values = numbers.slice(i, i + size);
+      const here = { x, y };
+      if (command === 'M') {
+        x = values[0] ?? x;
+        y = values[1] ?? y;
+        start = { x, y };
+      } else if (command === 'Z') {
+        if (near(here, start)) {
+          return true;
+        }
+        x = start.x;
+        y = start.y;
+      } else if (command === 'H' || command === 'V' || command === 'L') {
+        const next = {
+          x: command === 'V' ? x : (values[0] ?? x),
+          y: command === 'H' ? y : command === 'V' ? (values[0] ?? y) : (values[1] ?? y),
+        };
+        if (near(here, next)) {
+          return true;
+        }
+        x = next.x;
+        y = next.y;
+      } else if (command === 'A') {
+        const next = { x: values[5] ?? x, y: values[6] ?? y };
+        if (near(here, next)) {
+          return true;
+        }
+        x = next.x;
+        y = next.y;
+      } else if (command === 'C' || command === 'Q') {
+        const samples =
+          command === 'C'
+            ? cubic(
+                here,
+                { x: values[0] ?? x, y: values[1] ?? y },
+                { x: values[2] ?? x, y: values[3] ?? y },
+                { x: values[4] ?? x, y: values[5] ?? y },
+              )
+            : quad(
+                here,
+                { x: values[0] ?? x, y: values[1] ?? y },
+                { x: values[2] ?? x, y: values[3] ?? y },
+              );
+        let previous = here;
+        for (const sample of samples) {
+          if (near(previous, sample)) {
+            return true;
+          }
+          previous = sample;
+        }
+        const last = samples.at(-1);
+        if (last !== undefined) {
+          x = last.x;
+          y = last.y;
+        }
+      }
+    }
   }
-  if (!within(shapeBox(shape), p, radius)) {
+  return false;
+}
+
+function strokeHits(shape: Extract<Shape, { op: 'stroke' }>, p: Point, radius: number): boolean {
+  // The pen's outline is wider than its centre line, so the ink the student sees is what counts.
+  const reach = radius + (shape.tool === 'highlighter' ? shape.width / 2 : shape.width * 0.9);
+  if (!within(shapeBox(shape), p, reach)) {
     return false;
   }
-  if (shape.op !== 'stroke') {
-    return true;
-  }
   const { points } = shape;
-  const reach = radius + shape.width / 2;
   const at = (i: number): Point => ({ x: points[i] ?? 0, y: points[i + 1] ?? 0 });
-  if (points.length === 3) {
+  if (points.length <= 3) {
     return Math.hypot(p.x - at(0).x, p.y - at(0).y) <= reach;
   }
   for (let i = 0; i + 5 < points.length; i += 3) {
@@ -102,6 +195,84 @@ export function touches(shape: Shape, p: Point, radius: number): boolean {
     }
   }
   return false;
+}
+
+/** Whether an eraser of `radius` at `p` touches the ink, not the empty box around it. */
+export function touches(shape: Shape, p: Point, radius: number): boolean {
+  if (shape.op === 'line') {
+    return (
+      distanceToSegment(p, { x: shape.x1, y: shape.y1 }, { x: shape.x2, y: shape.y2 }) <=
+      radius + shape.width / 2
+    );
+  }
+  if (shape.op === 'path') {
+    return pathHits(shape.d, p, radius + shape.width / 2);
+  }
+  if (shape.op === 'stroke') {
+    return strokeHits(shape, p, radius);
+  }
+  if (shape.op === 'rect') {
+    const box = { x: shape.x, y: shape.y, w: shape.w, h: shape.h };
+    if (shape.fill !== undefined) {
+      return within(box, p, radius);
+    }
+    const corners = [
+      { x: shape.x, y: shape.y },
+      { x: shape.x + shape.w, y: shape.y },
+      { x: shape.x + shape.w, y: shape.y + shape.h },
+      { x: shape.x, y: shape.y + shape.h },
+    ];
+    return corners.some(
+      (corner, index) =>
+        distanceToSegment(p, corner, corners[(index + 1) % 4] ?? corner) <=
+        radius + shape.width / 2,
+    );
+  }
+  if (shape.op === 'ellipse') {
+    const angle = ((shape.rotate ?? 0) * Math.PI) / 180;
+    const dx = p.x - shape.cx;
+    const dy = p.y - shape.cy;
+    const lx = dx * Math.cos(angle) + dy * Math.sin(angle);
+    const ly = -dx * Math.sin(angle) + dy * Math.cos(angle);
+    const rx = Math.max(shape.rx, 1);
+    const ry = Math.max(shape.ry, 1);
+    const fromCentre = Math.hypot(lx / rx, ly / ry);
+    const slack = (radius + shape.width / 2) / Math.min(rx, ry);
+    return shape.fill !== undefined ? fromCentre <= 1 + slack : Math.abs(fromCentre - 1) <= slack;
+  }
+  return within(shapeBox(shape), p, radius);
+}
+
+/**
+ * A partial erase: the runs of a stroke the eraser did not cover. Empty when the stroke is gone.
+ * Each run is x, y, pressure, ready to store as its own stroke.
+ */
+export function splitStroke(
+  shape: Extract<Shape, { op: 'stroke' }>,
+  p: Point,
+  radius: number,
+): number[][] {
+  const reach = radius + (shape.tool === 'highlighter' ? shape.width / 2 : shape.width * 0.9);
+  const runs: number[][] = [];
+  let run: number[] = [];
+  const keep = (index: number): void => {
+    run.push(shape.points[index] ?? 0, shape.points[index + 1] ?? 0, shape.points[index + 2] ?? 0);
+  };
+  for (let i = 0; i + 2 < shape.points.length; i += 3) {
+    const at = { x: shape.points[i] ?? 0, y: shape.points[i + 1] ?? 0 };
+    if (Math.hypot(p.x - at.x, p.y - at.y) <= reach) {
+      if (run.length >= 6) {
+        runs.push(run);
+      }
+      run = [];
+    } else {
+      keep(i);
+    }
+  }
+  if (run.length >= 6) {
+    runs.push(run);
+  }
+  return runs;
 }
 
 /** Whether the middle of the shape is inside the loop. */

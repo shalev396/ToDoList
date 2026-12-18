@@ -46,7 +46,7 @@ import {
 import { BoardPage, PageShapes, type Marked } from '@/features/whiteboards/BoardPage';
 import { BoardSidebar } from '@/features/whiteboards/BoardSidebar';
 import { BoardStore } from '@/features/whiteboards/boardStore';
-import { BoardToolbar } from '@/features/whiteboards/BoardToolbar';
+import { BoardToolbar, PencilBar } from '@/features/whiteboards/BoardToolbar';
 import { paperStyle } from '@/features/whiteboards/colours';
 import { FolderDialog } from '@/features/whiteboards/FolderDialog';
 import { ImportError, importFile } from '@/features/whiteboards/importPdf';
@@ -247,9 +247,13 @@ export function BoardView({
       return next;
     });
   }, []);
+  const [pen, setPen] = useState(false);
   const { view, watch, onDrawing, zoom, zoomTo, scale, handlers } = useBoardGestures(tool.finger, {
     onTwoFingerTap: toggleEraser,
     onPenButton: toggleEraser,
+    onPen: () => {
+      setPen(true);
+    },
   });
 
   useLiveChanges(workspaceId, board.id, store, board.pages.length, reload);
@@ -403,7 +407,30 @@ export function BoardView({
     },
     [queryClient, workspaceId, board.id],
   );
-  const tutor = useTutor(workspaceId, board.id, store, showShape, tutorStyle, onPage);
+  const onDrop = useCallback(
+    (pageId: string) => {
+      store.dropPage(pageId);
+      setSelection((now) => (now?.pageId === pageId ? undefined : now));
+      setCurrent((now) => {
+        if (now !== pageId) {
+          return now;
+        }
+        return board.pages.filter((page) => page.id !== pageId).at(-1)?.id ?? '';
+      });
+      queryClient.setQueryData<WhiteboardDetail>(
+        queryKeys.whiteboard(workspaceId, board.id),
+        (currentBoard) => {
+          if (currentBoard === undefined) {
+            return currentBoard;
+          }
+          const pages = currentBoard.pages.filter((page) => page.id !== pageId);
+          return { ...currentBoard, pageCount: pages.length, pages };
+        },
+      );
+    },
+    [queryClient, workspaceId, board.id, board.pages, store],
+  );
+  const tutor = useTutor(workspaceId, board.id, store, showShape, tutorStyle, onPage, onDrop);
 
   const change = async (patch: Parameters<typeof updateWhiteboard>[2]) => {
     await updateWhiteboard(workspaceId, board.id, patch);
@@ -747,6 +774,7 @@ export function BoardView({
         </div>
         <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
           <div className="relative flex min-h-0 min-w-0 flex-1">
+            {pen ? <PencilBar tool={tool} onTool={choose} /> : null}
             <div
               ref={view}
               dir="ltr"
@@ -774,6 +802,22 @@ export function BoardView({
                     onUse={setCurrent}
                     onPictureError={refreshPictures}
                     onNearEnd={index === board.pages.length - 1 ? extend : undefined}
+                    beside={{
+                      prev:
+                        index === 0
+                          ? null
+                          : {
+                              id: board.pages[index - 1]?.id ?? '',
+                              height: board.pages[index - 1]?.height ?? page.height,
+                            },
+                      next:
+                        index === board.pages.length - 1
+                          ? null
+                          : {
+                              id: board.pages[index + 1]?.id ?? '',
+                              height: board.pages[index + 1]?.height ?? page.height,
+                            },
+                    }}
                   />
                 ))}
                 <Button
