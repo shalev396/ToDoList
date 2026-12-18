@@ -14,6 +14,25 @@ const write = (y: number): DrawShape => ({
   color: 'ink',
 });
 
+describe('notes stay apart', () => {
+  it('puts the next note under the line above it', () => {
+    const placed = placeGroup(
+      [
+        { ...write(80), id: 'a', text: 'First note' },
+        { ...write(80), id: 'b', text: 'Second note' },
+      ],
+      [],
+      2263,
+    );
+    const first = placed.shapes[0];
+    const second = placed.shapes[1];
+    assert.equal(placed.freshPage, false);
+    assert.ok(first?.op === 'write');
+    assert.ok(second?.op === 'write');
+    assert.ok(second.y >= first.y + first.size * 1.7 + 28);
+  });
+});
+
 describe('settle', () => {
   it('moves a line down until it clears what is already there', () => {
     const placed = settle(write(80), [{ x: 60, y: 70, w: 400, h: 80 }], 0);
