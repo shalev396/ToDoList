@@ -4,14 +4,34 @@ import assert from 'node:assert/strict';
 import type { DrawShape } from '../../types/whiteboards.js';
 import { bandTopFor, placeGroup, settle } from './pack.js';
 
-const write = (y: number): DrawShape => ({
+const write = (
+  y: number,
+  id = 't',
+  text = 'A line of notes',
+): Extract<DrawShape, { op: 'write' }> => ({
   op: 'write',
-  id: 't',
+  id,
   x: 80,
   y,
-  text: 'A line of notes',
+  text,
   size: 40,
   color: 'ink',
+});
+
+describe('notes stay apart', () => {
+  it('puts the next note under the line above it', () => {
+    const placed = placeGroup(
+      [write(80, 'a', 'First note'), write(80, 'b', 'Second note')],
+      [],
+      2263,
+    );
+    const first = placed.shapes[0];
+    const second = placed.shapes[1];
+    assert.equal(placed.freshPage, false);
+    assert.ok(first?.op === 'write');
+    assert.ok(second?.op === 'write');
+    assert.ok(second.y >= first.y + first.size * 1.7 + 28);
+  });
 });
 
 describe('settle', () => {
@@ -53,7 +73,8 @@ describe('where a step can sit', () => {
     assert.ok(title?.op === 'write');
     assert.ok(rule?.op === 'line');
     assert.ok(title.y >= 150);
-    assert.equal(rule.y1 - title.y, 80);
+    assert.ok(rule.y1 - title.y >= 80);
+    assert.ok(rule.y1 >= title.y + 40 * 1.7);
 
     const covered = placeGroup(
       [

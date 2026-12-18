@@ -871,6 +871,7 @@ body:has(.fc-event-dragging) .timesheet-grid .fc .tc-area {
 .board-ink {
   --board-paper: #ffffff;
   --board-rule: #d5dbe6;
+  --board-yellow: #e6b325;
 }
 .dark .board-ink {
   --board-paper: #1a1a1a;
@@ -880,6 +881,7 @@ body:has(.fc-event-dragging) .timesheet-grid .fc .tc-area {
   --board-red: #ff8a85;
   --board-green: #6fd495;
   --board-gray: #a7adb8;
+  --board-yellow: #f3d36b;
 }
 .dark .board-ink .board-document {
   filter: invert(0.9) hue-rotate(180deg);

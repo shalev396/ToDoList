@@ -45,6 +45,7 @@ const SHAPES: readonly { name: ToolName; icon: Icon }[] = [
   { name: 'ellipse', icon: Circle },
 ];
 const WITHOUT_INK: readonly ToolName[] = ['select', 'eraser', 'block'];
+const PENCIL: readonly ToolName[] = ['pen', 'highlighter', 'eraser', 'select'];
 
 const button = (pressed = false) =>
   cn(
@@ -85,6 +86,47 @@ const BAR =
   'pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-2xl border bg-card p-1 shadow-lg [scrollbar-width:none]';
 
 /** The tools, floating at the bottom of the page; the chosen one's colours and widths above them. */
+/** The tools a pencil can switch to. Double-tap and squeeze never reach a web page, so this bar does. */
+export function PencilBar({
+  tool,
+  onTool,
+}: {
+  tool: ToolState;
+  onTool: (tool: ToolState) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="toolbar"
+      aria-label={t('whiteboards.pencil')}
+      className="pointer-events-auto absolute top-3 left-3 z-30"
+    >
+      <div className={BAR}>
+        {PENCIL.map((name) => {
+          const ToolIcon = TOOLS.find((item) => item.name === name)?.icon;
+          if (ToolIcon === undefined) {
+            return null;
+          }
+          return (
+            <ToolButton
+              key={name}
+              label={t(`whiteboards.tools.${name}`)}
+              pressed={tool.tool === name}
+              onClick={() => {
+                const colour =
+                  name === 'highlighter' && tool.colour === 'ink' ? 'yellow' : tool.colour;
+                onTool({ ...tool, tool: name, colour });
+              }}
+            >
+              <ToolIcon />
+            </ToolButton>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function BoardToolbar({
   tool,
   onTool,
@@ -109,12 +151,51 @@ export function BoardToolbar({
 }) {
   const { t } = useTranslation();
   const choose = (name: ToolName) => {
-    onTool({ ...tool, tool: name });
+    const colour = name === 'highlighter' && tool.colour === 'ink' ? 'yellow' : tool.colour;
+    onTool({ ...tool, tool: name, colour });
   };
   const shape = SHAPES.find(({ name }) => name === tool.tool);
   const ShapeIcon = shape?.icon ?? Shapes;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {tool.tool === 'eraser' ? (
+        <div role="group" aria-label={t('whiteboards.eraser')} className={BAR}>
+          {([0, 1, 2] as const).map((width) => (
+            <ToolButton
+              key={width}
+              label={t(`whiteboards.widths.${String(width) as '0' | '1' | '2'}`)}
+              pressed={tool.width === width}
+              onClick={() => {
+                onTool({ ...tool, width });
+              }}
+            >
+              <span
+                className="rounded-full border-2 border-current"
+                style={{ width: 8 + width * 8, height: 8 + width * 8 }}
+              />
+            </ToolButton>
+          ))}
+          <Divider />
+          <ToolButton
+            label={t('whiteboards.eraserWhole')}
+            pressed={tool.eraser !== 'part'}
+            onClick={() => {
+              onTool({ ...tool, eraser: 'stroke' });
+            }}
+          >
+            <Eraser />
+          </ToolButton>
+          <ToolButton
+            label={t('whiteboards.eraserPart')}
+            pressed={tool.eraser === 'part'}
+            onClick={() => {
+              onTool({ ...tool, eraser: 'part' });
+            }}
+          >
+            <Minus />
+          </ToolButton>
+        </div>
+      ) : null}
       {WITHOUT_INK.includes(tool.tool) ? null : (
         <div role="group" aria-label={t('whiteboards.ink')} className={BAR}>
           {BOARD_COLOURS.map((colour) => (

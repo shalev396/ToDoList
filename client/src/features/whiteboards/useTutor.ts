@@ -17,6 +17,8 @@ export function useTutor(
   style: 'text' | 'visual',
   /** A page the turn added, so it can be shown before the next reload. */
   onPage: (pageId: string, after?: string) => void,
+  /** A page the turn removed. */
+  onDrop: (pageId: string) => void,
 ) {
   const [messages, setMessages] = useState<readonly TutorMessage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -74,7 +76,7 @@ export function useTutor(
         change({ text: answer.text === '' ? event.text : `${answer.text}\n${event.text}` });
       } else if (event.type === 'shape') {
         const { pageId, shape } = event;
-        store.receive({ id: shape.id, pageId, author: 'ai', shape });
+        store.receive({ id: shape.id, pageId, author: event.author ?? 'ai', shape });
         if (!drawn) {
           onFirstShape(pageId, shape);
         }
@@ -83,6 +85,8 @@ export function useTutor(
         store.forget(event.ids);
       } else if (event.type === 'page') {
         onPage(event.pageId, event.after);
+      } else if (event.type === 'drop') {
+        onDrop(event.pageId);
       } else if (event.type === 'error') {
         change({ error: event.code });
       } else {
