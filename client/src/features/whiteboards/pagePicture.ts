@@ -3,7 +3,7 @@
  * HTML beside the SVG, so it is drawn into the canvas on its own, and its measured box goes with
  * the picture: KaTeX is taller than a guess from the TeX.
  */
-import { PAGE_WIDTH, type Box } from '@api-types/whiteboards.ts';
+import { PAGE_WIDTH, WRITE_LINE_HEIGHT, type Box } from '@api-types/whiteboards.ts';
 
 /** The KaTeX sheet already loaded for the page, so a formula can be drawn into the picture. */
 function katexStyles(): string {
@@ -147,7 +147,7 @@ function paintWriting(context: CanvasRenderingContext2D, page: Element): void {
     context.textBaseline = 'top';
     context.direction = 'ltr';
     node.textContent.split('\n').forEach((line, index) => {
-      context.fillText(line, x, y + size * 1.35 * index);
+      context.fillText(line, x, y + size * WRITE_LINE_HEIGHT * index);
     });
   }
 }

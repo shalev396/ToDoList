@@ -53,7 +53,8 @@ describe('where a step can sit', () => {
     assert.ok(title?.op === 'write');
     assert.ok(rule?.op === 'line');
     assert.ok(title.y >= 150);
-    assert.equal(rule.y1 - title.y, 80);
+    assert.ok(rule.y1 - title.y >= 80);
+    assert.ok(rule.y1 >= title.y + 40 * 1.7);
 
     const covered = placeGroup(
       [

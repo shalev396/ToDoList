@@ -4,7 +4,7 @@ import 'katex/dist/katex.min.css';
 import { INK, type BoardColour } from '@/features/whiteboards/colours';
 import { isRtl } from '@/features/whiteboards/direction';
 import { strokePath } from '@/features/whiteboards/strokePath';
-import { BOARD_COLOURS, PAGE_WIDTH, type Shape } from '@api-types/whiteboards';
+import { BOARD_COLOURS, PAGE_WIDTH, WRITE_LINE_HEIGHT, type Shape } from '@api-types/whiteboards';
 
 const TINT = 0.14;
 
@@ -60,7 +60,7 @@ export const WritingView = memo(function WritingView({
         top: shape.y,
         maxWidth: Math.max(80, PAGE_WIDTH - shape.x - 40),
         fontSize: shape.size,
-        lineHeight: 1.35,
+        lineHeight: WRITE_LINE_HEIGHT,
         color: INK[shape.color],
         textAlign: shape.anchor === 'middle' ? 'center' : 'start',
         transform: shape.anchor === 'middle' ? 'translateX(-50%)' : undefined,
