@@ -2,7 +2,7 @@
  * A stroke that ends in a hold becomes the shape it was aiming at: a straight line, a circle,
  * a rectangle, or a triangle. A stroke that keeps moving stays handwriting.
  */
-import type { Shape } from '@api-types/whiteboards';
+import type { Shape } from '@api-types/whiteboards.ts';
 
 export type Snapped =
   | { op: 'line'; x1: number; y1: number; x2: number; y2: number }

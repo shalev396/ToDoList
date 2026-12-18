@@ -83,13 +83,13 @@ export function translate(shape: DrawShape, dx: number, dy: number): DrawShape {
   }
 }
 
-const moved = (shape: DrawShape, dy: number): DrawShape => translate(shape, 0, dy);
+const moved = <T extends DrawShape>(shape: T, dy: number): T => translate(shape, 0, dy) as T;
 
 /** A formula is taller than `size × 1.8`, and a line of writing a little taller than the guess. */
 export function footprint(shape: DrawShape): Box {
   const box = shapeBox(shape);
   if (shape.op === 'math') return { ...box, h: Math.max(box.h, shape.size * 2.6), w: box.w * 1.15 };
-  if (shape.op === 'write') return { ...box, h: box.h * 1.2, w: box.w * 1.1 };
+  if (shape.op === 'write') return { ...box, h: box.h + shape.size * 0.45, w: box.w * 1.1 };
   return box;
 }
 
@@ -134,7 +134,8 @@ export function bandTopFor(occupied: readonly Box[], pageHeight: number): number
   return next + 160 <= pageHeight ? next : null;
 }
 
-const isText = (shape: DrawShape): boolean => shape.op === 'write' || shape.op === 'math';
+const isText = (shape: DrawShape): shape is Extract<DrawShape, { op: 'write' | 'math' }> =>
+  shape.op === 'write' || shape.op === 'math';
 
 /** Pushes writing off a figure, and a figure off writing, without pulling the figure apart. */
 function unpile(shapes: readonly DrawShape[]): DrawShape[] {
@@ -146,12 +147,13 @@ function unpile(shapes: readonly DrawShape[]): DrawShape[] {
     if (shape === undefined) break;
     if (isText(shape)) {
       let next = shape;
+      const air = Math.max(GAP, shape.size * 0.75);
       for (let attempt = 0; attempt < 16; attempt += 1) {
         const box = footprint(next);
         let dy = 0;
         for (const other of occupied) {
           if (!overlaps(box, other)) continue;
-          dy = Math.max(dy, other.y + other.h + GAP - box.y);
+          dy = Math.max(dy, other.y + other.h + air - box.y);
         }
         if (dy <= 0) break;
         next = moved(next, dy);

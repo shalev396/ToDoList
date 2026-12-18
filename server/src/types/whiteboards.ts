@@ -222,7 +222,9 @@ function pathBox(d: string): Box {
 /** Writing wraps here, the same edge the page paints. A one-line guess is how notes covered the next graph. */
 const WRITE_EDGE = 40;
 const WRITE_MIN = 80;
-const LINE_HEIGHT = 1.35;
+/** Caveat draws outside a tight line, so notes touched. The page uses this same number. */
+export const WRITE_LINE_HEIGHT = 1.7;
+const LINE_HEIGHT = WRITE_LINE_HEIGHT;
 
 /** How many rows a line takes once it wraps, and how wide the widest row is. */
 function writeBox(shape: Extract<Shape, { op: 'write' }>): Box {
