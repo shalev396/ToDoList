@@ -4,12 +4,16 @@ import assert from 'node:assert/strict';
 import type { DrawShape } from '../../types/whiteboards.js';
 import { bandTopFor, placeGroup, settle } from './pack.js';
 
-const write = (y: number): DrawShape => ({
+const write = (
+  y: number,
+  id = 't',
+  text = 'A line of notes',
+): Extract<DrawShape, { op: 'write' }> => ({
   op: 'write',
-  id: 't',
+  id,
   x: 80,
   y,
-  text: 'A line of notes',
+  text,
   size: 40,
   color: 'ink',
 });
@@ -17,10 +21,7 @@ const write = (y: number): DrawShape => ({
 describe('notes stay apart', () => {
   it('puts the next note under the line above it', () => {
     const placed = placeGroup(
-      [
-        { ...write(80), id: 'a', text: 'First note' },
-        { ...write(80), id: 'b', text: 'Second note' },
-      ],
+      [write(80, 'a', 'First note'), write(80, 'b', 'Second note')],
       [],
       2263,
     );
