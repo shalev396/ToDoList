@@ -23,7 +23,7 @@ const spread = ([a, b]: readonly Point[]): number =>
  */
 export function useBoardGestures(
   fingerDraws: boolean,
-  gestures: { onTwoFingerTap?: () => void; onPenButton?: () => void } = {},
+  gestures: { onTwoFingerTap?: () => void; onPenButton?: () => void; onPen?: () => void } = {},
 ) {
   const view = useRef<HTMLDivElement>(null);
   const watch = useRef<PointerWatch>({
@@ -118,6 +118,7 @@ export function useBoardGestures(
       return;
     }
     if (event.pointerType === 'pen') {
+      gestures.onPen?.();
       watch.current.penDown = true;
       watch.current.penAt = Date.now();
       watch.current.touches.clear();

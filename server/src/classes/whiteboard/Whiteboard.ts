@@ -44,6 +44,7 @@ import {
   type PresignedUpload,
 } from '../../utils/s3Util.js';
 import type { Caller } from '../base/Caller.js';
+import { noteChunks } from './noteLayout.js';
 import { chunksOf, exercisesIn } from './sourceText.js';
 
 const PICTURE_TTL_SECONDS = 3600;
@@ -417,6 +418,66 @@ export class Whiteboard {
   /** Text only (a Notability note or transcript): something for the tutor to read. */
   async importText(title: string, text: string): Promise<WhiteboardSourceView> {
     return this.#addSource({ id: randomUUID(), title, kind: 'notability' }, [{ page: 1, text }]);
+  }
+
+  /**
+   * A note that arrived as text, with no pages of its own: written onto the board so opening it
+   * is the note, not a title over a blank page. The full text stays in the source. Capped so a
+   * very long note cannot fill every page the board allows.
+   */
+  async layOutNote(text: string): Promise<void> {
+    const notes = noteChunks(text);
+    if (notes.length === 0) return;
+    const held = await this.pages();
+    const drawn = await this.objects();
+    let pageId = held[0]?.id;
+    if (pageId === undefined) return;
+    const busy =
+      held[0]?.backgroundKey !== null ||
+      drawn.some((object) => object.pageId === pageId && object.shape !== null);
+    if (busy) {
+      try {
+        pageId = await this.addBlankPage();
+      } catch {
+        return;
+      }
+    }
+    let y = 80;
+    let used = 1;
+    let batch: { pageId: string; shape: Shape }[] = [];
+    const flush = async (): Promise<void> => {
+      if (batch.length === 0) return;
+      await this.write('user', { upsert: batch });
+      batch = [];
+    };
+    for (const note of notes) {
+      if (used > 60) break;
+      let shape: Shape = {
+        op: 'write',
+        id: randomUUID(),
+        x: 80,
+        y,
+        text: note,
+        size: 36,
+        color: 'ink',
+      };
+      if (y > 80 && y + shapeBox(shape).h > PAGE_HEIGHT - 40) {
+        await flush();
+        if (used >= 60) break;
+        try {
+          pageId = await this.addBlankPage(pageId);
+        } catch {
+          break;
+        }
+        used += 1;
+        y = 80;
+        shape = { ...shape, y };
+      }
+      batch.push({ pageId, shape });
+      y += shapeBox(shape).h + 28;
+      if (batch.length >= 40) await flush();
+    }
+    await flush();
   }
 
   async #addSource(

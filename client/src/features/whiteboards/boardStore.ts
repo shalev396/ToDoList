@@ -174,6 +174,14 @@ export class BoardStore {
     this.#changed([object.pageId]);
   }
 
+  /** A page the tutor removed. Its ink is already gone on the server. */
+  dropPage(pageId: string): void {
+    const ids = [...this.#objects.values()].flatMap((object) =>
+      object.pageId === pageId ? [object.id] : [],
+    );
+    this.forget(ids);
+  }
+
   forget(ids: readonly string[]): void {
     const pages = ids.flatMap((id) => this.#objects.get(id)?.pageId ?? []);
     for (const id of ids) {
