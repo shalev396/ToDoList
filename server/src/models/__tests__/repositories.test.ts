@@ -2023,6 +2023,7 @@ describe('AuditLogRepository', () => {
     const ui = await AuditLogRepository.append('w-audit', {
       actorUserId: 'u-1',
       action: 'member.invite',
+      at: new Date(start.getTime() + 1000),
     });
     assert.deepEqual([ui.actorAgentId, ui.meta, ui.ip], [null, {}, null]);
     const agent = await AuditLogRepository.append('w-audit', {
@@ -2030,6 +2031,7 @@ describe('AuditLogRepository', () => {
       actorAgentId: 'k-1',
       action: 'mcp.create_todo',
       meta: { argsHash: 'sha256:x', resultStatus: 'ok' },
+      at: new Date(start.getTime() + 2000),
     });
     const all = await AuditLogRepository.list('w-audit', {}, 10);
     assert.equal(all.length, 3);

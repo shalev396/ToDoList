@@ -17,14 +17,21 @@ import {
   boxAround,
   insideLoop,
   movedShape,
+  splitStroke,
   touches,
   type Point,
 } from '@/features/whiteboards/geometry';
+import {
+  heldStill,
+  markerPoints,
+  snappedShape,
+  snapStroke,
+} from '@/features/whiteboards/recognize';
 import { ArrowHeads, FormulaView, ShapeView, WritingView } from '@/features/whiteboards/ShapeView';
 import { cn } from '@/lib/utils';
 import { NO_PRESSURE, strokePath } from '@/features/whiteboards/strokePath';
 import {
-  ERASER_RADIUS,
+  eraserRadius,
   newShapeId,
   TEXT_SIZES,
   widthOf,
@@ -74,6 +81,11 @@ interface PageProps {
   onPictureError: () => void;
   /** The pen is near the bottom of this page: the notebook should grow. */
   onNearEnd?: (() => void) | undefined;
+  /** The pages this one sits between, so a selection can cross the join. */
+  beside: {
+    prev: { id: string; height: number } | null;
+    next: { id: string; height: number } | null;
+  };
 }
 
 /** The shapes of a page: lines and text as SVG, formulas as HTML on top. */
@@ -175,9 +187,9 @@ function TextBox({ draft, onDone }: { draft: TextDraft; onDone: (text: string) =
 
 /** What the pointer is doing between down and up. Kept out of React: it changes every frame. */
 type Doing =
-  | { kind: 'stroke'; points: number[] }
+  | { kind: 'stroke'; points: number[]; times: number[] }
   | { kind: 'shape'; from: Point; to: Point }
-  | { kind: 'erase'; ids: Set<string> }
+  | { kind: 'erase'; ids: Set<string>; points: Point[]; moved: boolean }
   | { kind: 'loop'; points: Point[] }
   | { kind: 'move'; from: Point; dx: number; dy: number };
 
@@ -252,6 +264,7 @@ export const BoardPage = memo(function BoardPage({
   onUse,
   onPictureError,
   onNearEnd,
+  beside,
 }: PageProps) {
   const { t } = useTranslation();
   const objects = useSyncExternalStore(store.subscribe, () => store.on(page.id));
@@ -314,32 +327,70 @@ export const BoardPage = memo(function BoardPage({
     setMoving(null);
   };
 
-  const commitStroke = (points: number[]) => {
+  const commitStroke = (points: number[], times: number[]) => {
     if (points.length < 3) {
+      return;
+    }
+    const id = newShapeId();
+    const snapped = heldStill(times, points) ? snapStroke(points) : null;
+    if (snapped !== null && tool.tool === 'highlighter') {
+      const simplified = markerPoints(snapped);
+      if (simplified.length >= 6) {
+        store.apply({
+          upsert: [
+            {
+              id,
+              pageId: page.id,
+              shape: {
+                op: 'stroke',
+                id,
+                tool: 'highlighter',
+                color: tool.colour,
+                width: widthOf(tool),
+                points: simplified,
+              },
+            },
+          ],
+        });
+        return;
+      }
+    }
+    if (snapped !== null && tool.tool !== 'highlighter') {
+      store.apply({
+        upsert: [
+          {
+            id,
+            pageId: page.id,
+            shape: snappedShape(snapped, { id, color: tool.colour, width: widthOf(tool) }),
+          },
+        ],
+      });
       return;
     }
     store.apply({
       upsert: [
         {
-          id: newShapeId(),
+          id,
           pageId: page.id,
           shape: {
             op: 'stroke',
-            id: '',
+            id,
             tool: tool.tool === 'highlighter' ? 'highlighter' : 'pen',
             color: tool.colour,
             width: widthOf(tool),
             points,
           },
         },
-      ].map((object) => ({ ...object, shape: { ...object.shape, id: object.id } as Shape })),
+      ],
     });
   };
+
+  const radius = eraserRadius(tool.width);
 
   const eraseAt = (point: Point, ids: Set<string>) => {
     const before = ids.size;
     for (const { id, shape } of store.on(page.id)) {
-      if (!ids.has(id) && touches(shape, point, ERASER_RADIUS)) {
+      if (!ids.has(id) && touches(shape, point, radius)) {
         ids.add(id);
       }
     }
@@ -348,18 +399,52 @@ export const BoardPage = memo(function BoardPage({
     }
   };
 
+  const erasePart = (ids: ReadonlySet<string>, points: readonly Point[]) => {
+    const remove: string[] = [];
+    const upsert: { id: string; pageId: string; shape: Shape }[] = [];
+    for (const id of ids) {
+      const placed = store.on(page.id).find((object) => object.id === id);
+      const shape = placed?.shape;
+      if (shape?.op !== 'stroke') {
+        remove.push(id);
+        continue;
+      }
+      let runs = [shape.points];
+      for (const point of points) {
+        runs = runs.flatMap((kept) => splitStroke({ ...shape, points: kept }, point, radius));
+      }
+      const [first, ...rest] = runs;
+      if (first === undefined) {
+        remove.push(id);
+        continue;
+      }
+      upsert.push({ id, pageId: page.id, shape: { ...shape, points: first } });
+      for (const kept of rest) {
+        const next = newShapeId();
+        upsert.push({
+          id: next,
+          pageId: page.id,
+          shape: { ...shape, id: next, points: kept },
+        });
+      }
+    }
+    store.apply({ remove, upsert });
+  };
+
   const begin = (event: ReactPointerEvent): Doing | null => {
     const point = at(event);
     // The pen's own eraser end, whatever tool is chosen.
     if (tool.tool === 'eraser' || (event.buttons & 32) !== 0) {
-      const ids = new Set<string>();
-      eraseAt(point, ids);
-      return { kind: 'erase', ids };
+      return { kind: 'erase', ids: new Set(), points: [point], moved: false };
     }
     switch (tool.tool) {
       case 'pen':
       case 'highlighter':
-        return { kind: 'stroke', points: [point.x, point.y, pressureOf(event.nativeEvent)] };
+        return {
+          kind: 'stroke',
+          points: [point.x, point.y, pressureOf(event.nativeEvent)],
+          times: [performance.now()],
+        };
       case 'select': {
         const box = selectionBox;
         const inside =
@@ -487,13 +572,17 @@ export const BoardPage = memo(function BoardPage({
           continue;
         }
         points.push(point.x, point.y, pressureOf(each));
+        now.times.push(performance.now());
         if (points.length >= STROKE_VALUES_MAX) {
-          commitStroke(points);
+          commitStroke(points, now.times);
           now.points = points.slice(-3);
+          now.times = [performance.now()];
         }
       } else if (now.kind === 'loop') {
         now.points.push(point);
       } else if (now.kind === 'erase') {
+        now.moved = true;
+        now.points.push(point);
         eraseAt(point, now.ids);
       } else if (now.kind === 'shape') {
         now.to = point;
@@ -512,13 +601,34 @@ export const BoardPage = memo(function BoardPage({
       return;
     }
     if (now.kind === 'stroke') {
-      commitStroke(now.points);
+      commitStroke(now.points, now.times);
     } else if (now.kind === 'erase') {
-      store.apply({ remove: [...now.ids] });
+      if (!now.moved) {
+        const hit = store
+          .on(page.id)
+          .filter(({ shape }) => touches(shape, now.points[0] ?? { x: 0, y: 0 }, radius))
+          .at(-1);
+        if (hit !== undefined) {
+          now.ids.add(hit.id);
+        }
+      }
+      if (tool.eraser === 'part') {
+        erasePart(now.ids, now.points);
+      } else if (now.ids.size > 0) {
+        store.apply({ remove: [...now.ids] });
+      }
     } else if (now.kind === 'shape' && tool.tool === 'block') {
       const box = markedBox(now.from, now.to);
-      if (box.w >= 60 && box.h >= 60) {
-        onMark(page.id, box);
+      const x = Math.max(0, Math.min(box.x, PAGE_WIDTH - 60));
+      const y = Math.max(0, Math.min(box.y, Math.max(0, page.height - 60)));
+      const fitted = {
+        x,
+        y,
+        w: Math.min(box.w, PAGE_WIDTH - x),
+        h: Math.min(box.h, page.height - y),
+      };
+      if (fitted.w >= 60 && fitted.h >= 60) {
+        onMark(page.id, fitted);
       }
     } else if (now.kind === 'shape') {
       const shape = drawnShape(tool, now.from, now.to);
@@ -541,16 +651,32 @@ export const BoardPage = memo(function BoardPage({
         setDraft({ ...shape, colour: shape.color });
       }
     } else {
+      let pageId = page.id;
+      let dy = now.dy;
+      if (selectionBox !== null) {
+        const middle = selectionBox.y + selectionBox.h / 2 + dy;
+        if (beside.next !== null && middle > page.height) {
+          pageId = beside.next.id;
+          dy -= page.height;
+        } else if (beside.prev !== null && middle < 0) {
+          pageId = beside.prev.id;
+          dy += beside.prev.height;
+        }
+      }
+      const landing = pageId;
       store.apply({
         upsert: store
           .on(page.id)
           .filter(({ id }) => chosen.has(id))
           .map(({ id, shape }) => ({
             id,
-            pageId: page.id,
-            shape: movedShape(shape, now.dx, now.dy),
+            pageId: landing,
+            shape: movedShape(shape, now.dx, dy),
           })),
       });
+      if (landing !== page.id) {
+        onSelect(landing, selected);
+      }
     }
     reset();
   };
@@ -585,11 +711,10 @@ export const BoardPage = memo(function BoardPage({
       data-page-id={page.id}
       role="group"
       aria-label={t('whiteboards.pageNumber', { number })}
-      className="relative mx-auto overflow-hidden border-b border-(--board-rule) bg-(--board-paper) [contain:layout_paint] [content-visibility:auto]"
+      className="relative mx-auto overflow-hidden border-b border-(--board-rule) bg-(--board-paper)"
       style={{
         width: 'calc(1600px * var(--board-scale))',
         height: `calc(${String(page.height)}px * var(--board-scale))`,
-        containIntrinsicSize: `auto calc(1600px * var(--board-scale)) auto calc(${String(page.height)}px * var(--board-scale))`,
       }}
     >
       <div

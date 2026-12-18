@@ -3,7 +3,7 @@
  * HTML beside the SVG, so it is drawn into the canvas on its own, and its measured box goes with
  * the picture: KaTeX is taller than a guess from the TeX.
  */
-import { PAGE_WIDTH, type Box } from '@api-types/whiteboards.ts';
+import { PAGE_WIDTH, WRITE_LINE_HEIGHT, type Box } from '@api-types/whiteboards.ts';
 
 /** The KaTeX sheet already loaded for the page, so a formula can be drawn into the picture. */
 function katexStyles(): string {
@@ -38,6 +38,18 @@ function loaded(src: string): Promise<HTMLImageElement> {
     };
     image.src = src;
   });
+}
+
+/** A data URL of a big page is rejected by the browser. A blob is the same picture without that limit. */
+async function svgImage(markup: string): Promise<HTMLImageElement | null> {
+  const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    return await loaded(url);
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 async function background(url: string): Promise<ImageBitmap> {
@@ -111,7 +123,7 @@ async function formulaLayer(page: Element, height: number): Promise<HTMLImageEle
     return `<foreignObject x="${String(x)}" y="${String(y)}" width="1500" height="520"><div xmlns="http://www.w3.org/1999/xhtml"><style>${style}</style>${node.innerHTML}</div></foreignObject>`;
   });
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(PAGE_WIDTH)}" height="${String(height)}">${bodies.join('')}</svg>`;
-  return loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  return svgImage(svg);
 }
 
 const INK_HEX: Readonly<Record<string, string>> = {
@@ -120,6 +132,7 @@ const INK_HEX: Readonly<Record<string, string>> = {
   red: '#cf2f2f',
   green: '#1c8046',
   gray: '#6b7280',
+  yellow: '#e6b325',
 };
 
 /** Notes are HTML, so the picture paints them itself. Left to right here: the bidi algorithm orders Hebrew. */
@@ -134,7 +147,7 @@ function paintWriting(context: CanvasRenderingContext2D, page: Element): void {
     context.textBaseline = 'top';
     context.direction = 'ltr';
     node.textContent.split('\n').forEach((line, index) => {
-      context.fillText(line, x, y + size * 1.35 * index);
+      context.fillText(line, x, y + size * WRITE_LINE_HEIGHT * index);
     });
   }
 }
@@ -177,40 +190,63 @@ export async function pagePicture(
   }
   const canvas = document.createElement('canvas');
   const part = crop ?? { x: 0, y: 0, w: PAGE_WIDTH, h: height };
-  const scale = Math.min(WIDTH / part.w, CROP_SCALE_MAX);
-  canvas.width = Math.round(part.w * scale);
-  canvas.height = Math.round(part.h * scale);
+  const fit = Math.min(WIDTH / Math.max(part.w, 1), CROP_SCALE_MAX, 1600 / Math.max(part.h, 1));
+  canvas.width = Math.max(1, Math.round(part.w * fit));
+  canvas.height = Math.max(1, Math.round(part.h * fit));
   const context = canvas.getContext('2d');
   if (context === null) {
     return {};
   }
-  try {
+  // The live ink is a CSS variable, which a copied SVG does not resolve, so the picture was blank
+  // and the tutor wrote as if the page were empty. The fallback colour is the ink on white paper.
+  const source = new XMLSerializer()
+    .serializeToString(svg)
+    .replace(/var\(--board-[a-z]+,\s*(#[0-9a-fA-F]{3,8})\)/g, '$1');
+  const shapes = await svgImage(source);
+  const formulas = await formulaLayer(page, height).catch(() => null);
+  const paint = async (includeBackground: boolean): Promise<void> => {
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.setTransform(scale, 0, 0, scale, -part.x * scale, -part.y * scale);
-    if (backgroundUrl !== null) {
+    context.setTransform(fit, 0, 0, fit, -part.x * fit, -part.y * fit);
+    if (includeBackground && backgroundUrl !== null) {
       context.drawImage(await background(backgroundUrl), 0, 0, PAGE_WIDTH, height);
     }
-    // The live ink is a CSS variable, which a copied SVG does not resolve, so the picture was blank
-    // and the tutor wrote as if the page were empty. The fallback colour is the ink on white paper.
-    const source = new XMLSerializer()
-      .serializeToString(svg)
-      .replace(/var\(--board-[a-z]+,\s*(#[0-9a-fA-F]{3,8})\)/g, '$1');
-    const shapes = await loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`);
-    context.drawImage(shapes, 0, 0, PAGE_WIDTH, height);
-    const formulas = await formulaLayer(page, height);
+    if (shapes !== null) {
+      context.drawImage(shapes, 0, 0, PAGE_WIDTH, height);
+    }
     if (formulas !== null) {
       context.drawImage(formulas, 0, 0, PAGE_WIDTH, height);
     }
     paintWriting(context, page);
+  };
+  /** A document from another origin taints the canvas. The ink is still worth sending. */
+  const encoded = async (): Promise<string> => {
+    try {
+      await paint(true);
+      return canvas.toDataURL('image/jpeg', 0.72);
+    } catch {
+      await paint(false);
+      return canvas.toDataURL('image/jpeg', 0.72);
+    }
+  };
+  try {
+    let url = await encoded();
+    if (url.length > MAX_LENGTH) {
+      url = canvas.toDataURL('image/jpeg', 0.45);
+    }
+    if (url.length > MAX_LENGTH) {
+      url = canvas.toDataURL('image/jpeg', 0.3);
+    }
     const boxes = formulaBoxes(page);
-    const url = canvas.toDataURL('image/jpeg', 0.75);
     const measured = boxes.length > 0 ? { boxes } : {};
+    const picture = url.length <= MAX_LENGTH ? { picture: url } : {};
     if (crop !== null) {
-      return url.length <= MAX_LENGTH ? { picture: url, ...measured } : measured;
+      return { ...picture, ...measured };
     }
     const room = bandsOf(context, within);
-    return url.length <= MAX_LENGTH ? { picture: url, room, ...measured } : { room, ...measured };
+    return { ...picture, room, ...measured };
   } catch {
     // The tutor still gets everything that has text.
     return {};

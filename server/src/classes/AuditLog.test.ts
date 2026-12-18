@@ -136,6 +136,7 @@ describe('AuditLog', () => {
     await AuditLog.record(scope, 'member.invite', AuditTarget.of('invite', 'v-1'), {
       email: 'a@example.test',
     });
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await AuditLog.record(scope, 'member.invite', AuditTarget.of('invite', 'v-2'), {
       email: 'b@example.test',
     });
