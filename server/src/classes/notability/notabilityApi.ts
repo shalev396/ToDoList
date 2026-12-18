@@ -246,14 +246,18 @@ export class NotabilitySession {
         ? [{ mime: part.mimeType, body: part.data, kind: 'base64' as const, name: 'attachment' }]
         : [],
     );
-    if (answer.structuredContent !== undefined) {
-      return { text, data: answer.structuredContent, files: images };
+    let data: unknown;
+    // A null structured body still carries the notes as text. Treating null as the body dropped them.
+    if (answer.structuredContent !== undefined && answer.structuredContent !== null) {
+      data = answer.structuredContent;
+    } else {
+      try {
+        data = JSON.parse(text) as unknown;
+      } catch {
+        data = undefined;
+      }
     }
-    try {
-      return { text, data: JSON.parse(text) as unknown, files: images };
-    } catch {
-      return { text, data: undefined, files: images };
-    }
+    return { text, data, files: images };
   }
 
   async #request(method: string, params: unknown): Promise<unknown> {
