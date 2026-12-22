@@ -156,9 +156,10 @@ describe('TravelPlanner.regenerate', () => {
     const lab = await block(ws.a, local(3, 10), 2, 'RRULE:FREQ=WEEKLY');
     await travelTo(ws.a, { kind: 'series', itemId: lab.id });
 
-    // Days 3 and 10 of the horizon (day 17 is past it), there and back.
+    // Every week of the half-year horizon (days 3 to 178: 26 weeks), there and back; legsOf reads
+    // the first two weeks.
     const first = await classes.TravelPlanner.regenerate(ws.a.caller);
-    assert.deepEqual(first, { created: 4, updated: 0, removed: 0 });
+    assert.deepEqual(first, { created: 52, updated: 0, removed: 0 });
     const second = await classes.TravelPlanner.regenerate(ws.a.caller);
     assert.deepEqual(second, { created: 0, updated: 0, removed: 0 });
     const { live } = await legsOf(ws.a);
@@ -178,6 +179,32 @@ describe('TravelPlanner.regenerate', () => {
     );
     // B has no travel: nothing of theirs was made.
     assert.deepEqual((await legsOf(ws.b)).live, []);
+  });
+
+  it('a block marked mid-way gets its earlier weeks too, as history, and its later months', async () => {
+    const ws = await workspace();
+    // Weekly since 13 days ago, ten weeks in all: days -13 to 50 (never today, whose legs already
+    // under way are never made, whatever the hour).
+    const course = await block(ws.a, local(-13, 10), 2, 'RRULE:FREQ=WEEKLY;COUNT=10');
+    await travelTo(ws.a, { kind: 'series', itemId: course.id });
+
+    assert.deepEqual(await classes.TravelPlanner.regenerate(ws.a.caller), {
+      created: 20,
+      updated: 0,
+      removed: 0,
+    });
+    const { live } = await classes.TravelLeg.listDays(ws.a.caller, local(-14, 0), local(52, 0));
+    const there = live.filter((one) => one.travel?.direction === 'there');
+    assert.deepEqual(
+      there.map((one) => iso(one.endAt)),
+      Array.from({ length: 10 }, (_, week) => iso(local(-13 + 7 * week, 10))),
+    );
+    // History is made once: nothing moves on the next run, and the series' end ends its trips.
+    assert.deepEqual(await classes.TravelPlanner.regenerate(ws.a.caller), {
+      created: 0,
+      updated: 0,
+      removed: 0,
+    });
   });
 
   it('cancelled occurrence removes its legs with reason cancelled', async () => {

@@ -159,8 +159,9 @@ describe('the read-only guarantee', () => {
 
     const result = await classes.TravelPlanner.regenerate(a);
 
-    // Two lectures, the to-do and the block: there and back each.
-    assert.deepEqual(result, { created: 8, updated: 0, removed: 0 });
+    // The weekly lecture through the half-year horizon (26 weeks), the to-do and the block: there
+    // and back each.
+    assert.deepEqual(result, { created: 56, updated: 0, removed: 0 });
     assert.equal(await anchorDocs(created.id), before);
     assert.equal(writeSessions.mock.callCount(), 0);
     assert.equal(writeAudits.mock.callCount(), 0);
@@ -169,7 +170,7 @@ describe('the read-only guarantee', () => {
     ).aggregate<{ ownerUserId: unknown; visibility: unknown; integrationId: unknown }>(created.id, [
       { $match: { kind: 'travel' } },
     ]);
-    assert.equal(legs.length, 8);
+    assert.equal(legs.length, 56);
     for (const one of legs) {
       assert.deepEqual([one.ownerUserId, one.visibility, one.integrationId], [A, 'private', null]);
     }
