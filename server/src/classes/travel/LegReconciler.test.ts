@@ -237,6 +237,31 @@ describe('LegReconciler', () => {
     );
   });
 
+  it('a day before today gets the legs nobody stored, as history; today’s past legs still don’t', () => {
+    const today = new Date('2026-11-18T00:00:00.000Z');
+    const lastWeek = planned('lecture', 'there', '2026-11-11T08:00:00.000Z');
+    const lastWeekSkipped = planned('lecture', 'back', '2026-11-11T12:00:00.000Z');
+    const lastWeekKept = planned('seminar', 'there', '2026-11-11T09:00:00.000Z');
+    const earlierToday = planned('today', 'there', '2026-11-18T08:00:00.000Z');
+    const store = [
+      stored(lastWeekSkipped, { removedReason: 'skipped' }),
+      stored(lastWeekKept, { startAt: new Date('2026-11-11T09:10:00.000Z') }),
+    ];
+    const recon = LegReconciler.reconcile(
+      store,
+      [lastWeek, lastWeekSkipped, lastWeekKept, earlierToday],
+      fatesOf([]),
+      NOW,
+      today,
+    );
+    // Only the leg nobody stored is made: a tombstone and a stored leg stay as they are.
+    assert.deepEqual(recon, { create: [lastWeek], update: [], remove: [] });
+    assert.deepEqual(
+      LegReconciler.reconcile(apply(store, recon), [lastWeek], fatesOf([]), NOW, today),
+      NOTHING,
+    );
+  });
+
   it('an anchor moved earlier, into the past, removes its unedited leg that hasn’t started, as moved', () => {
     // At 10:00 a meeting moves from 12:00 to 10:15: the leg there would have left at 09:25.
     const leg = planned('meeting', 'there', '2026-11-18T09:25:00.000Z', {

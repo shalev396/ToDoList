@@ -49,6 +49,7 @@ import type {
 } from '../../models/definitions/Item.js';
 import { getItemRepository } from '../../models/index.js';
 import { redactString } from '../../services/secretPatterns.js';
+import { stableStringify } from '../../utils/stableStringify.js';
 import { SUBJECT_ATTRIBUTE_KEY } from '../../types/attributes.js';
 import { addLocalDays, wallDate, zonedTime } from '../../types/recurrence/zoned.js';
 import {
@@ -202,6 +203,8 @@ export class TravelLeg extends ScheduledItem {
         keepTimes: change.keepTimes && edited,
         anchorMoved: change.anchorMoved,
       });
+      // Already as planned: no write to ask for (a horizon of months plans many legs that stay).
+      if (TravelLeg.#holds(row, write)) continue;
       // Written only while the leg is still as read (and so as judged above), atomically.
       const { outcome } = await items.upsertTravelLeg(caller.workspaceId, key, write, {
         unchangedSince: row.updatedAt,
@@ -542,6 +545,18 @@ export class TravelLeg extends ScheduledItem {
     if (!live && travelPropsOf(row.props)?.removedReason === 'skipped') return false;
     if (edited && !change.keepTimes) return false;
     return !TravelLeg.#startedBy(row, now);
+  }
+
+  /** The live leg already holds this write: the storage's own "unchanged", without asking it. */
+  static #holds(row: ItemData, write: TravelLegWrite): boolean {
+    return (
+      row.deletedAt === null &&
+      row.title === write.title &&
+      (row.topicId ?? null) === write.topicId &&
+      row.startAt?.getTime() === write.startAt.getTime() &&
+      row.endAt?.getTime() === write.endAt.getTime() &&
+      stableStringify(row.props['travel']) === stableStringify(write.travel)
+    );
   }
 
   /** A live leg that started before `now`: under way or done, history. */

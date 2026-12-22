@@ -47,7 +47,7 @@ import type { TravelProfile } from './TravelProfile.js';
 import type { TravelRule } from './TravelRule.js';
 
 /** The most rows one draft reads: a member's timed items over the horizon (a series is one). */
-export const ANCHOR_ROWS_MAX = 1000;
+export const ANCHOR_ROWS_MAX = 5000;
 
 export interface GatherInput {
   profile: TravelProfile;

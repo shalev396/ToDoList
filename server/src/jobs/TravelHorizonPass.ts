@@ -1,7 +1,7 @@
 /**
  * The daily travel pass (docs/superpowers/specs/2026-11-17-travel-time-design.md, "Generation and
  * lifecycle"; plan Ruling 12), run by the hourly tick after the sync dispatch: each member with
- * travel gets their 14-day horizon made again once a day (in their workspace's zone), so days
+ * travel gets their horizon made again once a day (in their workspace's zone), so days
  * coming into range get their legs. It stops starting regenerations once its budget can't fit
  * another; the members it doesn't reach run on the next tick.
  *

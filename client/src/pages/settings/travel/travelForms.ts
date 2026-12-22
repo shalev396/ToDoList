@@ -6,7 +6,7 @@
 import type { Query, RuleGroup } from '@api-types/builder.ts';
 import {
   ARRIVE_EARLY_MAX,
-  TRAVEL_HORIZON_DAYS,
+  TRAVEL_DAYS_MAX,
   TRIP_MINUTES_MAX,
   type CreatePlaceRequest,
   type CreateTravelRuleRequest,
@@ -306,9 +306,9 @@ export function addDays(day: string, days: number): string {
   return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
 }
 
-/** Today and the 13 days after it: the days legs exist for. */
+/** Today and the 13 days after it: the days the day panel shows. */
 export function horizonOf(today: string): { from: string; to: string } {
-  return { from: today, to: addDays(today, TRAVEL_HORIZON_DAYS - 1) };
+  return { from: today, to: addDays(today, TRAVEL_DAYS_MAX - 1) };
 }
 
 /** The current page's search with `travelDay` set to the day (its other parameters kept). */

@@ -45,7 +45,7 @@ import { addLocalDays, startOfZonedDay } from '../../types/recurrence/zoned.js';
 import {
   ARRIVE_EARLY_MAX,
   RULE_DIRECTIONS,
-  TRAVEL_HORIZON_DAYS,
+  TRAVEL_DAYS_MAX,
   TRAVEL_MODES,
   TRIP_MINUTES_MAX,
   type RuleDirection,
@@ -906,12 +906,15 @@ export class TravelRule
     return spans;
   }
 
-  /** The caller's live legs of the marked item (its occurrence's, for one) in the horizon. */
+  /**
+   * The caller's live legs of the marked item (its occurrence's, for one) in the next
+   * TRAVEL_DAYS_MAX days, as the day panel shows them (the horizon itself runs for months).
+   */
   static async #legsOf(caller: Caller, scope: MarkScope, now: Date): Promise<TravelLeg[]> {
     const zone = caller.settings.timezone;
     const from = startOfZonedDay(now, zone);
-    // One day more: a leg home after midnight of the horizon's last day.
-    const to = addLocalDays(from, TRAVEL_HORIZON_DAYS + 1, zone);
+    // One day more: a leg home after midnight of the last day.
+    const to = addLocalDays(from, TRAVEL_DAYS_MAX + 1, zone);
     const { live } = await TravelLeg.listDays(caller, from, to);
     return live.filter((leg) => {
       const travel = leg.travel;

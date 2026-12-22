@@ -33,10 +33,18 @@ export type TravelDirection = (typeof TRAVEL_DIRECTIONS)[number];
 export const RULE_DIRECTIONS = ['there', 'back', 'both'] as const;
 export type RuleDirection = (typeof RULE_DIRECTIONS)[number];
 
-/** Legs exist for this many days ahead, and are made again as days come into range. */
-export const TRAVEL_HORIZON_DAYS = 14;
+/**
+ * Legs exist for this many days ahead (today included), about half a year, so a semester's
+ * repeating block has its trips all the way through; they are made again as days come into range.
+ */
+export const TRAVEL_HORIZON_DAYS = 183;
+/**
+ * And for this many days before today: a block he marked mid-semester gets its earlier trips too.
+ * Those are history: made once when missing, never moved or removed.
+ */
+export const TRAVEL_PAST_DAYS = 92;
 /** The most days one read of the day panel (`GET …/travel/days`) covers. */
-export const TRAVEL_DAYS_MAX = TRAVEL_HORIZON_DAYS;
+export const TRAVEL_DAYS_MAX = 14;
 
 /**
  * The length a trip is drawn with until its member sets one, the same for every mode: its legs are

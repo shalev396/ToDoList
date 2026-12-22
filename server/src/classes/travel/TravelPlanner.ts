@@ -1,8 +1,9 @@
 /**
  * Travel generation (docs/superpowers/specs/2026-11-17-travel-time-design.md, "Generation and
- * lifecycle"; plan Ruling 12): one member's legs for the whole horizon, today and the
- * TRAVEL_HORIZON_DAYS - 1 days after it in the workspace's zone, made again as one unit (an anchor
- * moved to another day is an update, not a removal and a create).
+ * lifecycle"; plan Ruling 12): one member's legs for the whole horizon, the TRAVEL_PAST_DAYS days
+ * before today, today and the TRAVEL_HORIZON_DAYS - 1 days after it in the workspace's zone, made
+ * again as one unit (an anchor moved to another day is an update, not a removal and a create). The
+ * days before today only get the legs nobody stored yet (LegReconciler: history).
  *
  * A regeneration gathers the member's anchors (TravelAnchors), plans each day (DayPlanner), takes
  * every trip's length from the member's own (TravelProfile#tripLength: the one he set, else
@@ -35,6 +36,7 @@ import { stableStringify } from '../../utils/stableStringify.js';
 import {
   TRAVEL_HORIZON_DAYS,
   TRAVEL_MODES,
+  TRAVEL_PAST_DAYS,
   type TravelMode,
   type TravelPreviewResponse,
   type WithinArea,
@@ -309,7 +311,7 @@ export class TravelPlanner {
 
   // ─── Inside ───────────────────────────────────────────────────────────────
 
-  /** The member's anchors over the horizon from `now`'s day, as days to plan. */
+  /** The member's anchors over the horizon around `now`'s day, as days to plan. */
   async #horizon(): Promise<{
     days: DayPlanInput[];
     places: Place[];
@@ -317,13 +319,15 @@ export class TravelPlanner {
     fates: Map<string, AnchorFate>;
     from: Date;
     to: Date;
+    today: Date;
     homeId: string | null;
   }> {
     const caller = this.#caller;
     const now = this.#now;
     const timeZone = caller.settings.timezone;
-    const from = startOfZonedDay(now, timeZone);
-    const to = addLocalDays(from, TRAVEL_HORIZON_DAYS, timeZone);
+    const today = startOfZonedDay(now, timeZone);
+    const from = addLocalDays(today, -TRAVEL_PAST_DAYS, timeZone);
+    const to = addLocalDays(today, TRAVEL_HORIZON_DAYS, timeZone);
     const profile = await TravelProfile.of(caller);
     const places = await Place.listOwn(caller);
     const rules = await TravelRule.listOwn(caller);
@@ -343,14 +347,14 @@ export class TravelPlanner {
       placeNames: new Map(places.map((place) => [place.id, place.name])),
       settings: profile.settings,
     });
-    return { days, places, profile, fates, from, to, homeId };
+    return { days, places, profile, fates, from, to, today, homeId };
   }
 
   async #regenerate(): Promise<AppliedPlan> {
     const caller = this.#caller;
     const now = this.#now;
     const timeZone = caller.settings.timezone;
-    const { days, places, profile, fates, from, to, homeId } = await this.#horizon();
+    const { days, places, profile, fates, from, to, today, homeId } = await this.#horizon();
     const estimates = TravelPlanner.#lengths(days, profile, places);
     const planned = days.flatMap((day) => DayPlanner.plan(day, estimates));
     // A leg back after midnight of the last day starts past the horizon: read it too. A leg of an
@@ -364,6 +368,7 @@ export class TravelPlanner {
       planned,
       homeId === null ? TravelPlanner.#homeless(fates) : fates,
       now,
+      today,
     );
     // They may have left while this ran: nothing of theirs is written (or brought back) then.
     if ((await Caller.enter(caller.workspaceId, Actor.user(caller.userId))) === null) {
@@ -384,7 +389,7 @@ export class TravelPlanner {
       const day = wallDate(anchor.start, shared.timeZone);
       byDay.set(day, [...(byDay.get(day) ?? []), anchor]);
     }
-    return Array.from({ length: TRAVEL_HORIZON_DAYS }, (_, index) => {
+    return Array.from({ length: TRAVEL_PAST_DAYS + TRAVEL_HORIZON_DAYS }, (_, index) => {
       const day = wallDate(addLocalDays(from, index, shared.timeZone), shared.timeZone);
       return { ...shared, day, anchors: byDay.get(day) ?? [] };
     });

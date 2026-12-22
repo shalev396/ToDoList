@@ -4,7 +4,9 @@
  * plan and each anchor's fate in; the creates, updates and removals out, which storage applies.
  * Legs are matched by key (LegKey), so reconciling a plan with its own result changes nothing.
  *
- * - A planned leg nobody stored is created, unless it is past.
+ * - A planned leg nobody stored is created, unless it is past. One that ended before
+ *   `historyBefore` (today's start) is created all the same: the trip of a day already gone, kept as
+ *   history like any other started leg.
  * - A planned leg stored live is judged by its STORED start:
  *   - once it has started (under way or done), it is left alone: never shifted, never removed;
  *   - a leg the member edited is updated, keeping his times (`keepTimes`) until he resets it, and
@@ -71,10 +73,16 @@ const REASONS: Readonly<Record<AnchorFate, RemovalReason>> = {
 export class LegReconciler {
   readonly #now: Date;
   readonly #fates: ReadonlyMap<string, AnchorFate>;
+  readonly #historyBefore: Date | null;
 
-  private constructor(fates: ReadonlyMap<string, AnchorFate>, now: Date) {
+  private constructor(
+    fates: ReadonlyMap<string, AnchorFate>,
+    now: Date,
+    historyBefore: Date | null,
+  ) {
     this.#fates = fates;
     this.#now = now;
+    this.#historyBefore = historyBefore;
   }
 
   /**
@@ -87,8 +95,9 @@ export class LegReconciler {
     planned: readonly PlannedLeg[],
     fates: ReadonlyMap<string, AnchorFate>,
     now: Date,
+    historyBefore: Date | null = null,
   ): Reconciliation {
-    return new LegReconciler(fates, now).#run(stored, planned);
+    return new LegReconciler(fates, now, historyBefore).#run(stored, planned);
   }
 
   #run(stored: readonly StoredLegFacts[], planned: readonly PlannedLeg[]): Reconciliation {
@@ -102,7 +111,7 @@ export class LegReconciler {
       plannedKeys.add(key);
       const facts = byKey.get(key);
       if (facts === undefined) {
-        if (!leg.past) recon.create.push(leg);
+        if (!leg.past || this.#isHistory(leg)) recon.create.push(leg);
       } else if (facts.removedReason === null) {
         // A leg under way (or done) is history: it never shifts and never goes.
         if (facts.startAt < this.#now) continue;
@@ -127,6 +136,11 @@ export class LegReconciler {
       }
     }
     return recon;
+  }
+
+  /** A leg over before today began: made once as history, when nobody stored it. */
+  #isHistory(leg: PlannedLeg): boolean {
+    return this.#historyBefore !== null && leg.endAt <= this.#historyBefore;
   }
 
   static #update(
