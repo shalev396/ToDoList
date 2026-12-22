@@ -86,7 +86,7 @@
     "@types/pg": "^8.16.0",
     "ajv": "^8.20.0",
     "aws-cdk": "^2.1142.0",
-    "aws-cdk-lib": "^2.276.0",
+    "aws-cdk-lib": "^2.279.0",
     "cdk-nag": "^3.0.2",
     "constructs": "^10.8.1",
     "esbuild": "^0.28.2",
