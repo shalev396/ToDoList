@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 
 import { ATTRIBUTE_KEY_PATTERN } from '../../types/attributes.js';
+import { TRAVEL_PAST_DAYS } from '../../types/travel.js';
 import {
   ITEM_KINDS,
   ITEM_STATUSES,
@@ -514,6 +515,8 @@ function isDuplicateKey(error: unknown): boolean {
 }
 
 /** Whether `stored` already holds what `leg` writes (live, same fields, same travel props). */
+const DAY_MS = 86_400_000;
+
 function holdsLeg(stored: ItemFields, leg: TravelLegWrite): boolean {
   return (
     (stored.deletedAt ?? null) === null &&
@@ -1167,8 +1170,11 @@ export const ItemRepository: IItemRepository = {
   async purgeDeletedBefore(date) {
     const result = await ItemMongoModel.deleteMany({
       deletedAt: { $lt: date },
-      // A leg's tombstone tells why it went: it stays at least until its leg is over.
-      $nor: [{ kind: 'travel', endAt: { $gte: date } }],
+      // A leg's tombstone tells why it went, and keeps a skipped or moved leg from coming back as
+      // history: it stays while its leg is inside the days the planner makes again.
+      $nor: [
+        { kind: 'travel', endAt: { $gte: new Date(date.getTime() - TRAVEL_PAST_DAYS * DAY_MS) } },
+      ],
     });
     return result.deletedCount;
   },

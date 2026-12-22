@@ -46,6 +46,7 @@ import {
   ARRIVE_EARLY_MAX,
   RULE_DIRECTIONS,
   TRAVEL_DAYS_MAX,
+  TRAVEL_HORIZON_DAYS,
   TRAVEL_MODES,
   TRIP_MINUTES_MAX,
   type RuleDirection,
@@ -590,7 +591,7 @@ export class TravelRule
     for (const { directions, change } of spans) {
       const times = TravelRule.#legTimes(change);
       if (times === null) continue;
-      for (const leg of await TravelRule.#legsOf(caller, scope, now)) {
+      for (const leg of await TravelRule.#legsOf(caller, scope, now, TRAVEL_HORIZON_DAYS)) {
         const travel = leg.travel;
         if (travel === null || !directions.includes(travel.direction)) continue;
         // Under way (or done): history, as a regeneration leaves it.
@@ -907,14 +908,19 @@ export class TravelRule
   }
 
   /**
-   * The caller's live legs of the marked item (its occurrence's, for one) in the next
-   * TRAVEL_DAYS_MAX days, as the day panel shows them (the horizon itself runs for months).
+   * The caller's live legs of the marked item (its occurrence's, for one) in the next `days` days:
+   * the whole horizon to move them, the day panel's TRAVEL_DAYS_MAX to answer with.
    */
-  static async #legsOf(caller: Caller, scope: MarkScope, now: Date): Promise<TravelLeg[]> {
+  static async #legsOf(
+    caller: Caller,
+    scope: MarkScope,
+    now: Date,
+    days: number = TRAVEL_DAYS_MAX,
+  ): Promise<TravelLeg[]> {
     const zone = caller.settings.timezone;
     const from = startOfZonedDay(now, zone);
     // One day more: a leg home after midnight of the last day.
-    const to = addLocalDays(from, TRAVEL_DAYS_MAX + 1, zone);
+    const to = addLocalDays(from, days + 1, zone);
     const { live } = await TravelLeg.listDays(caller, from, to);
     return live.filter((leg) => {
       const travel = leg.travel;

@@ -58,7 +58,7 @@ import { ProviderFields } from './ProviderFields.js';
 
 export const DEFAULT_PAGE_SIZE = 50;
 /** The most rows a server draft reads (runDraft): past the public cap, still bounded. */
-export const DRAFT_ROWS_MAX = 1000;
+export const DRAFT_ROWS_MAX = 5000;
 /** MongoDB's MaxTimeMSExpired. */
 const MAX_TIME_MS_EXPIRED = 50;
 

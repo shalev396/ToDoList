@@ -184,7 +184,7 @@ Done column: `T7` = fixed by Task 7 ("Blocks: item sheet with this one or all, s
 ## Carried items
 
 - FullCalendar month and phone list views show no area bands: Task 8 shows areas in the month and phone list views (row T6).
-- Skipped legs are soft-deleted tombstones that the 30-day purge would remove (row S15): Task 11 decided it. The purge keeps a leg's tombstone until the leg is over (`purgeDeletedBefore` skips `kind: 'travel'` rows whose `endAt` is not before the cutoff), and regeneration reads only the 14-day horizon, so a skip lasts as long as its leg can come back.
+- Skipped legs are soft-deleted tombstones that the 30-day purge would remove (row S15): Task 11 decided it. The purge keeps a leg's tombstone until the leg ended TRAVEL_PAST_DAYS before the cutoff (`purgeDeletedBefore` skips `kind: 'travel'` rows whose `endAt` is later), and regeneration reads only TRAVEL_PAST_DAYS back, so a skip lasts as long as its leg can come back.
 
 ## Task 18 notes
 

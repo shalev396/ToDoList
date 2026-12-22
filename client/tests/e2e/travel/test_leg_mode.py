@@ -10,8 +10,8 @@ How he goes on a trip, from the trip's sheet (plan 2026-11-19, Task 3), on the o
   inputs fit; the owner's iPad showed 15:20 cut off and a horizontal scrollbar).
 
 The lecture is a weekly time block (a series) starting tomorrow, travelled to by bus from Home.
-Trips exist only through today+13 (TRAVEL_HORIZON_DAYS = 14), so the two occurrences used are
-tomorrow and tomorrow+7. This is the series path only: "Only this day" marks that occurrence,
+The day panel reads today+13 (TRAVEL_DAYS_MAX = 14), so the two occurrences used are tomorrow and
+tomorrow+7. This is the series path only: "Only this day" marks that occurrence,
 "Every repeat" the series. The other "every repeat" path (an event that does not repeat itself, a
 rule by calendar, title, weekday and time) and the "already made by that rule: nothing stored"
 answer (marked: 0) are covered by the server tests in TravelSetup.legMode.test.ts: the e2e helpers

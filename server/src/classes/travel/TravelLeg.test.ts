@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import type * as Models from '../../models/index.js';
 import { startTestDatabase, type TestDatabase } from '../../testing/testDatabase.js';
 import { callerOf } from '../../testing/workspaceFixtures.js';
+import { TRAVEL_PAST_DAYS } from '../../types/travel.js';
 import type * as Classes from '../index.js';
 import type { Caller } from '../base/Caller.js';
 import type { PlannedLeg } from './DayPlanner.js';
@@ -455,12 +456,13 @@ describe('TravelLeg storage', () => {
     // Skipping it again changes nothing.
     assert.equal((await skipped.skip(a.caller)).removedReason, 'skipped');
 
-    // No purge removes the tombstone before its leg is over, however long the purge waits.
+    // No purge removes the tombstone while its leg is inside the days the planner makes again
+    // (TRAVEL_PAST_DAYS after it ended), however long the purge waits: it would come back as history.
     const items = await models.getItemRepository();
-    const legEnd = skipped.endAt?.getTime() ?? 0;
-    await items.purgeDeletedBefore(new Date(legEnd - MINUTE));
+    const kept = (skipped.endAt?.getTime() ?? 0) + TRAVEL_PAST_DAYS * DAY;
+    await items.purgeDeletedBefore(new Date(kept - MINUTE));
     assert.equal((await classes.TravelLeg.findOwn(a.caller, leg.id)).removedReason, 'skipped');
-    await items.purgeDeletedBefore(new Date(legEnd + MINUTE));
+    await items.purgeDeletedBefore(new Date(kept + MINUTE));
     await assert.rejects(classes.TravelLeg.findOwn(a.caller, leg.id), { statusCode: 404 });
   });
 

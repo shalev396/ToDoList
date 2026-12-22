@@ -1689,7 +1689,7 @@ client, a socket, the sync transports or the app secrets, or calls `fetch`.
 - **Generation:**
   - `TravelAnchors`: a member's timed occurrences with their rule, place and fate (an area
     anchors like a block, flagged `area`; `DayPlanner` nests the items inside it); `TravelPlanner`:
-    gather, plan, read each trip's length, reconcile and write one member's whole 14-day horizon.
+    gather, plan, read each trip's length, reconcile and write one member's whole horizon (TRAVEL_PAST_DAYS back, TRAVEL_HORIZON_DAYS ahead).
   - Its triggers: an item write (`ItemChanges`, subscribed when `classes/travel/index.ts` loads; a
     travel failure never fails the item write), a sync of an integration in the workspace (the
     members share `AFTER_SYNC_BUDGET_MS`), the daily pass (`jobs/TravelHorizonPass`, an

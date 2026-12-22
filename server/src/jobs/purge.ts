@@ -6,7 +6,8 @@
  *   disconnected, the rows the dead run wrote or revived after the disconnect are deleted again;
  * - hard-deletes Items and Containers soft-deleted more than 30 days ago (swept by a sync, deleted
  *   at the source, deleted by a user, or left by a disconnect), in every workspace; a travel leg's
- *   tombstone stays until its leg also ended over 30 days ago (ItemRepository.purgeDeletedBefore);
+ *   tombstone stays until its leg also ended over 30 + TRAVEL_PAST_DAYS days ago, so the planner
+ *   never makes a skipped leg again as history (ItemRepository.purgeDeletedBefore);
  * - removes the dashboards, versions and views of workspaces that are gone or deleted
  *   (Dashboard.removeOrphans: what a request in flight wrote after its workspace's cascade), and
  *   their topics (Topic.removeOrphans).
