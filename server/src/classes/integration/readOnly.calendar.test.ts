@@ -137,10 +137,15 @@ async function connect(): Promise<string> {
   return connected[1] ?? '';
 }
 
+/** `YYYY-MM-DD`, `days` days after today (UTC). */
+const daysAhead = (days: number): string =>
+  new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
 async function event(): Promise<ReturnType<ApiHarness['call']>> {
   const created = await api.call('POST', `${W()}/items`, {
     token,
-    body: { title: 'Flight', dueAt: '2026-11-21T09:00:00.000Z', allDay: true },
+    // Days ahead of today, like the to-dos: a fixed date drops out of the push's window as it ages.
+    body: { title: 'Flight', dueAt: `${daysAhead(5)}T09:00:00.000Z`, allDay: true },
   });
   assert.equal(created.status, 201, created.text);
   return api.call('POST', `${W()}/items/${data(created.body)['id'] as string}/copies`, {
